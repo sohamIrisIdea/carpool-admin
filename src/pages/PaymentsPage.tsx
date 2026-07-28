@@ -1,0 +1,730 @@
+import { useState, useEffect, useCallback } from "react";
+import { Loader2, CheckCircle2, X, Copy, Check } from "lucide-react";
+import { useAuth } from "../context/AuthContext";
+
+const SITE_URL = import.meta.env.VITE_CONVEX_SITE_URL as string;
+
+type Tab = "settings" | "transactions" | "payouts";
+
+interface PlatformSettings {
+  commissionPercent: number;
+  maxFarePerKm: number;
+  promoActive: boolean;
+  promoFare: number;
+  promoRideLimitPerPassenger: number;
+}
+
+export default function PaymentsPage() {
+  const { session, logout } = useAuth();
+  const [tab, setTab] = useState<Tab>("settings");
+
+  return (
+    <div className="p-6 max-w-7xl mx-auto">
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold text-gray-900">Payments</h1>
+        <p className="text-gray-500 text-sm mt-0.5">
+          Commission, fare cap, promo pricing, and payment history.
+        </p>
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-200 p-3 flex gap-2 mb-4 w-fit">
+        {(["settings", "transactions", "payouts"] as Tab[]).map((key) => (
+          <button
+            key={key}
+            onClick={() => setTab(key)}
+            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border capitalize ${
+              tab === key
+                ? "bg-[#1B2B4A] text-white border-[#1B2B4A]"
+                : "text-gray-600 border-gray-300 hover:border-gray-400"
+            }`}
+          >
+            {key}
+          </button>
+        ))}
+      </div>
+
+      {tab === "settings" ? (
+        <SettingsTab session={session} logout={logout} />
+      ) : tab === "transactions" ? (
+        <TransactionsTab />
+      ) : (
+        <PayoutsTab />
+      )}
+    </div>
+  );
+}
+
+function SettingsTab({
+  session,
+  logout,
+}: {
+  session: { token: string } | null;
+  logout: () => Promise<void>;
+}) {
+  const [settings, setSettings] = useState<PlatformSettings | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  const fetchSettings = useCallback(async () => {
+    if (!session) return;
+    try {
+      const res = await fetch(
+        `${SITE_URL}/admin/payment-settings?sessionToken=${encodeURIComponent(session.token)}`
+      );
+      if (res.status === 401) {
+        await logout();
+        window.location.href = "/login";
+        return;
+      }
+      if (!res.ok) {
+        setFetchError(`Server error (${res.status}). Please refresh.`);
+        return;
+      }
+      const data = await res.json();
+      setFetchError(null);
+      setSettings(data.settings);
+    } catch {
+      setFetchError("Could not connect to server. Check your internet connection.");
+    } finally {
+      setLoading(false);
+    }
+  }, [session, logout]);
+
+  useEffect(() => {
+    fetchSettings();
+  }, [fetchSettings]);
+
+  async function handleSave() {
+    if (!settings) return;
+    setSaving(true);
+    setSaveError(null);
+    setSaved(false);
+    try {
+      const res = await fetch(`${SITE_URL}/admin/payment-settings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionToken: session?.token, ...settings }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSaveError(data.error ?? "Save failed");
+        return;
+      }
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+    } catch {
+      setSaveError("Could not connect to server.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="bg-white rounded-xl border border-gray-200 py-16 text-center">
+        <Loader2 size={28} className="text-gray-400 animate-spin mx-auto" />
+      </div>
+    );
+  }
+
+  if (fetchError || !settings) {
+    return (
+      <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">
+        {fetchError ?? "Could not load settings."}
+      </div>
+    );
+  }
+
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 p-6 max-w-2xl space-y-6">
+      <div>
+        <h2 className="text-sm font-semibold text-gray-900 mb-3">Commission</h2>
+        <label className="block text-sm text-gray-600 mb-1">
+          Platform commission (%) — added on top of the driver's fare
+        </label>
+        <input
+          type="number"
+          min={0}
+          max={100}
+          step={0.1}
+          value={settings.commissionPercent}
+          onChange={(e) =>
+            setSettings({ ...settings, commissionPercent: Number(e.target.value) })
+          }
+          className="w-40 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B2B4A]/20"
+        />
+      </div>
+
+      <div>
+        <h2 className="text-sm font-semibold text-gray-900 mb-3">Fare cap</h2>
+        <label className="block text-sm text-gray-600 mb-1">
+          Maximum fare per km (₹) — enforced when a driver posts a ride
+        </label>
+        <input
+          type="number"
+          min={0.1}
+          step={0.5}
+          value={settings.maxFarePerKm}
+          onChange={(e) => setSettings({ ...settings, maxFarePerKm: Number(e.target.value) })}
+          className="w-40 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B2B4A]/20"
+        />
+      </div>
+
+      <div>
+        <div className="flex items-center gap-2 mb-3">
+          <input
+            type="checkbox"
+            id="promoActive"
+            checked={settings.promoActive}
+            onChange={(e) => setSettings({ ...settings, promoActive: e.target.checked })}
+            className="w-4 h-4"
+          />
+          <label htmlFor="promoActive" className="text-sm font-semibold text-gray-900">
+            Launch promo active
+          </label>
+        </div>
+        <p className="text-xs text-gray-500 mb-3">
+          When active, a passenger's first N rides are charged the promo fare instead of
+          the normal fare + commission. The driver still receives their full posted fare —
+          the difference is subsidized from the platform's own Razorpay balance.
+        </p>
+        <div className="flex gap-4">
+          <div>
+            <label className="block text-sm text-gray-600 mb-1">Promo fare (₹)</label>
+            <input
+              type="number"
+              min={0}
+              step={1}
+              disabled={!settings.promoActive}
+              value={settings.promoFare}
+              onChange={(e) => setSettings({ ...settings, promoFare: Number(e.target.value) })}
+              className="w-32 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B2B4A]/20 disabled:bg-gray-50 disabled:text-gray-400"
+            />
+          </div>
+          <div>
+            <label className="block text-sm text-gray-600 mb-1">Rides per new passenger</label>
+            <input
+              type="number"
+              min={0}
+              step={1}
+              disabled={!settings.promoActive}
+              value={settings.promoRideLimitPerPassenger}
+              onChange={(e) =>
+                setSettings({
+                  ...settings,
+                  promoRideLimitPerPassenger: Number(e.target.value),
+                })
+              }
+              className="w-32 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B2B4A]/20 disabled:bg-gray-50 disabled:text-gray-400"
+            />
+          </div>
+        </div>
+      </div>
+
+      {saveError && <p className="text-sm text-red-600">{saveError}</p>}
+
+      <div className="flex items-center gap-3 pt-2 border-t border-gray-100">
+        <button
+          onClick={handleSave}
+          disabled={saving}
+          className="bg-[#1B2B4A] text-white text-sm font-medium px-5 py-2 rounded-lg hover:bg-[#243a63] transition-colors disabled:opacity-50 flex items-center gap-2"
+        >
+          {saving && <Loader2 size={14} className="animate-spin" />}
+          Save settings
+        </button>
+        {saved && (
+          <span className="text-sm text-green-600 flex items-center gap-1">
+            <CheckCircle2 size={14} /> Saved
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TransactionsTab() {
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 py-16 text-center text-gray-400 text-sm">
+      Payment history will appear here once ride payments go live.
+    </div>
+  );
+}
+
+// ─── Payouts (manual stopgap while RazorpayX isn't active) ─────────────────
+
+interface PayoutRequestRow {
+  _id: string;
+  userName: string;
+  userEmail: string;
+  amount: number;
+  status: "processing" | "success" | "failed";
+  bankAccountNumber: string;
+  bankIfsc: string;
+  bankAccountHolderName: string;
+  rejectionReason: string | null;
+  requestedAt: number;
+  processedAt: number | null;
+}
+
+interface PayoutUserRow {
+  _id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  walletBalance: number;
+  bankAccountNumber?: string;
+  bankIfsc?: string;
+  bankAccountHolderName?: string;
+  bankAccountAddedAt: number | null;
+}
+
+function formatDate(ts: number) {
+  return new Date(ts).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+const STATUS_BADGE: Record<string, string> = {
+  processing: "bg-amber-100 text-amber-700",
+  success: "bg-green-100 text-green-700",
+  failed: "bg-red-100 text-red-700",
+};
+
+function CopyField({ value, className = "" }: { value: string; className?: string }) {
+  const [copied, setCopied] = useState(false);
+
+  async function handleCopy(e: React.MouseEvent) {
+    e.stopPropagation();
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1200);
+    } catch {
+      // clipboard API unavailable — silently ignore, value is still visible/selectable
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      title={`Copy "${value}"`}
+      className={`group inline-flex items-center gap-1 rounded px-1 -mx-1 hover:bg-gray-100 transition-colors ${className}`}
+    >
+      <span>{value}</span>
+      {copied ? (
+        <Check size={11} className="text-green-600 shrink-0" />
+      ) : (
+        <Copy size={10} className="text-gray-300 group-hover:text-gray-500 shrink-0" />
+      )}
+    </button>
+  );
+}
+
+function CopyableBankDetails({
+  holderName,
+  accountNumber,
+  ifsc,
+}: {
+  holderName: string;
+  accountNumber: string;
+  ifsc: string;
+}) {
+  return (
+    <div className="text-xs">
+      <CopyField value={holderName} className="font-sans font-medium text-gray-900" />
+      <div className="flex items-center gap-1 font-mono text-gray-600 flex-wrap">
+        <CopyField value={accountNumber} />
+        <span className="text-gray-300">·</span>
+        <CopyField value={ifsc} />
+      </div>
+    </div>
+  );
+}
+
+function PayoutsTab() {
+  const { session, logout } = useAuth();
+  const [view, setView] = useState<"requests" | "history" | "users">("requests");
+  const [requests, setRequests] = useState<PayoutRequestRow[]>([]);
+  const [history, setHistory] = useState<PayoutRequestRow[]>([]);
+  const [users, setUsers] = useState<PayoutUserRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+
+  const fetchByStatus = useCallback(
+    async (status: "processing" | "success" | "failed") => {
+      const res = await fetch(
+        `${SITE_URL}/admin/payout-requests?sessionToken=${encodeURIComponent(session!.token)}&status=${status}`
+      );
+      if (res.status === 401) {
+        await logout();
+        window.location.href = "/login";
+        return null;
+      }
+      if (!res.ok) throw new Error(`Server error (${res.status})`);
+      const data = await res.json();
+      return (data.requests ?? []) as PayoutRequestRow[];
+    },
+    [session, logout]
+  );
+
+  const fetchRequests = useCallback(async () => {
+    if (!session) return;
+    try {
+      const rows = await fetchByStatus("processing");
+      if (rows === null) return;
+      setFetchError(null);
+      setRequests(rows);
+    } catch {
+      setFetchError("Could not connect to server.");
+    } finally {
+      setLoading(false);
+    }
+  }, [session, fetchByStatus]);
+
+  const fetchHistory = useCallback(async () => {
+    if (!session) return;
+    try {
+      const [success, failed] = await Promise.all([
+        fetchByStatus("success"),
+        fetchByStatus("failed"),
+      ]);
+      if (success === null || failed === null) return;
+      setFetchError(null);
+      setHistory(
+        [...success, ...failed].sort(
+          (a, b) => (b.processedAt ?? b.requestedAt) - (a.processedAt ?? a.requestedAt)
+        )
+      );
+    } catch {
+      setFetchError("Could not connect to server.");
+    } finally {
+      setLoading(false);
+    }
+  }, [session, fetchByStatus]);
+
+  const fetchUsers = useCallback(async () => {
+    if (!session) return;
+    try {
+      const res = await fetch(
+        `${SITE_URL}/admin/payout-users?sessionToken=${encodeURIComponent(session.token)}`
+      );
+      if (res.status === 401) {
+        await logout();
+        window.location.href = "/login";
+        return;
+      }
+      if (!res.ok) {
+        setFetchError(`Server error (${res.status}). Please refresh.`);
+        return;
+      }
+      const data = await res.json();
+      setFetchError(null);
+      setUsers(data.users ?? []);
+    } catch {
+      setFetchError("Could not connect to server.");
+    } finally {
+      setLoading(false);
+    }
+  }, [session, logout]);
+
+  useEffect(() => {
+    setLoading(true);
+    if (view === "requests") fetchRequests();
+    else if (view === "history") fetchHistory();
+    else fetchUsers();
+  }, [view, fetchRequests, fetchHistory, fetchUsers]);
+
+  useEffect(() => {
+    if (view !== "requests") return;
+    const id = setInterval(fetchRequests, 15_000);
+    return () => clearInterval(id);
+  }, [view, fetchRequests]);
+
+  async function handleApprove(id: string) {
+    setActionLoading(id);
+    try {
+      const res = await fetch(`${SITE_URL}/admin/payout-approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionToken: session?.token, payoutRequestId: id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFetchError(data.error ?? "Failed to mark successful");
+        return;
+      }
+      await fetchRequests();
+    } catch {
+      setFetchError("Could not connect to server.");
+    } finally {
+      setActionLoading(null);
+    }
+  }
+
+  async function handleReject() {
+    if (!rejectingId || !rejectReason.trim()) return;
+    setActionLoading(rejectingId);
+    try {
+      const res = await fetch(`${SITE_URL}/admin/payout-reject`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionToken: session?.token,
+          payoutRequestId: rejectingId,
+          reason: rejectReason.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFetchError(data.error ?? "Failed to reject");
+        return;
+      }
+      setRejectingId(null);
+      setRejectReason("");
+      await fetchRequests();
+    } catch {
+      setFetchError("Could not connect to server.");
+    } finally {
+      setActionLoading(null);
+    }
+  }
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-4">
+        <div className="flex gap-2">
+          {(["requests", "history", "users"] as const).map((key) => (
+            <button
+              key={key}
+              onClick={() => setView(key)}
+              className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors border capitalize ${
+                view === key
+                  ? "bg-[#1B2B4A] text-white border-[#1B2B4A]"
+                  : "text-gray-600 border-gray-300 hover:border-gray-400"
+              }`}
+            >
+              {key === "requests"
+                ? "Payout Requests"
+                : key === "history"
+                ? "Payout History"
+                : "Users with Bank Accounts"}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {fetchError && (
+        <div className="mb-4 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">
+          {fetchError}
+        </div>
+      )}
+
+      {view === "requests" ? (
+        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-gray-50 border-b border-gray-200">
+                <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">User</th>
+                <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Amount</th>
+                <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Bank Details</th>
+                <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Requested</th>
+                <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Status</th>
+                <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {loading ? (
+                <tr><td colSpan={6} className="py-16 text-center"><Loader2 size={28} className="text-gray-400 animate-spin mx-auto" /></td></tr>
+              ) : requests.length === 0 ? (
+                <tr><td colSpan={6} className="py-16 text-center text-gray-400 text-sm">No payout requests.</td></tr>
+              ) : (
+                requests.map((r) => (
+                  <tr key={r._id} className="hover:bg-gray-50 transition-colors">
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-gray-900">{r.userName}</div>
+                      <div className="text-gray-400 text-xs">{r.userEmail}</div>
+                    </td>
+                    <td className="px-4 py-3 font-semibold text-gray-900">₹{r.amount}</td>
+                    <td className="px-4 py-3">
+                      <CopyableBankDetails
+                        holderName={r.bankAccountHolderName}
+                        accountNumber={r.bankAccountNumber}
+                        ifsc={r.bankIfsc}
+                      />
+                    </td>
+                    <td className="px-4 py-3 text-gray-600">{formatDate(r.requestedAt)}</td>
+                    <td className="px-4 py-3">
+                      <span className={`inline-block text-xs font-medium px-2.5 py-1 rounded-full ${STATUS_BADGE[r.status]}`}>
+                        {r.status.charAt(0).toUpperCase() + r.status.slice(1)}
+                      </span>
+                      {r.status === "failed" && r.rejectionReason && (
+                        <div className="text-xs text-red-600 mt-1">{r.rejectionReason}</div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {r.status === "processing" && (
+                        <div className="flex gap-2">
+                          <button
+                            disabled={actionLoading === r._id}
+                            onClick={() => handleApprove(r._id)}
+                            className="text-xs font-medium text-green-600 hover:underline disabled:opacity-40"
+                          >
+                            {actionLoading === r._id ? "..." : "Mark Successful"}
+                          </button>
+                          <button
+                            disabled={actionLoading === r._id}
+                            onClick={() => { setRejectingId(r._id); setRejectReason(""); }}
+                            className="text-xs font-medium text-red-600 hover:underline disabled:opacity-40"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : view === "history" ? (
+        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+          {!loading && history.length > 0 && (
+            <div className="px-4 py-2.5 bg-gray-50 border-b border-gray-200 text-xs text-gray-600 flex gap-4">
+              <span>
+                Paid out:{" "}
+                <span className="font-semibold text-gray-900">
+                  ₹{history.filter((r) => r.status === "success").reduce((sum, r) => sum + r.amount, 0)}
+                </span>{" "}
+                ({history.filter((r) => r.status === "success").length})
+              </span>
+              <span>
+                Failed:{" "}
+                <span className="font-semibold text-gray-900">
+                  {history.filter((r) => r.status === "failed").length}
+                </span>
+              </span>
+            </div>
+          )}
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-gray-50 border-b border-gray-200">
+                <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">User</th>
+                <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Amount</th>
+                <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Bank Details</th>
+                <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Requested</th>
+                <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Processed</th>
+                <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {loading ? (
+                <tr><td colSpan={6} className="py-16 text-center"><Loader2 size={28} className="text-gray-400 animate-spin mx-auto" /></td></tr>
+              ) : history.length === 0 ? (
+                <tr><td colSpan={6} className="py-16 text-center text-gray-400 text-sm">No processed payouts yet.</td></tr>
+              ) : (
+                history.map((r) => (
+                  <tr key={r._id} className="hover:bg-gray-50 transition-colors">
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-gray-900">{r.userName}</div>
+                      <div className="text-gray-400 text-xs">{r.userEmail}</div>
+                    </td>
+                    <td className="px-4 py-3 font-semibold text-gray-900">₹{r.amount}</td>
+                    <td className="px-4 py-3">
+                      <CopyableBankDetails
+                        holderName={r.bankAccountHolderName}
+                        accountNumber={r.bankAccountNumber}
+                        ifsc={r.bankIfsc}
+                      />
+                    </td>
+                    <td className="px-4 py-3 text-gray-600">{formatDate(r.requestedAt)}</td>
+                    <td className="px-4 py-3 text-gray-600">{r.processedAt ? formatDate(r.processedAt) : "—"}</td>
+                    <td className="px-4 py-3">
+                      <span className={`inline-block text-xs font-medium px-2.5 py-1 rounded-full ${STATUS_BADGE[r.status]}`}>
+                        {r.status.charAt(0).toUpperCase() + r.status.slice(1)}
+                      </span>
+                      {r.status === "failed" && r.rejectionReason && (
+                        <div className="text-xs text-red-600 mt-1">{r.rejectionReason}</div>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-gray-50 border-b border-gray-200">
+                <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">User</th>
+                <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Wallet Balance</th>
+                <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Bank Details</th>
+                <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Added</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {loading ? (
+                <tr><td colSpan={4} className="py-16 text-center"><Loader2 size={28} className="text-gray-400 animate-spin mx-auto" /></td></tr>
+              ) : users.length === 0 ? (
+                <tr><td colSpan={4} className="py-16 text-center text-gray-400 text-sm">No users have added a bank account yet.</td></tr>
+              ) : (
+                users.map((u) => (
+                  <tr key={u._id} className="hover:bg-gray-50 transition-colors">
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-gray-900">{u.name}</div>
+                      <div className="text-gray-400 text-xs">{u.email}{u.phone ? ` · ${u.phone}` : ""}</div>
+                    </td>
+                    <td className="px-4 py-3 font-semibold text-gray-900">₹{u.walletBalance}</td>
+                    <td className="px-4 py-3">
+                      <CopyableBankDetails
+                        holderName={u.bankAccountHolderName ?? ""}
+                        accountNumber={u.bankAccountNumber ?? ""}
+                        ifsc={u.bankIfsc ?? ""}
+                      />
+                    </td>
+                    <td className="px-4 py-3 text-gray-600">{u.bankAccountAddedAt ? formatDate(u.bankAccountAddedAt) : "—"}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Reject reason modal */}
+      {rejectingId && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl p-6 w-full max-w-sm">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-semibold text-gray-900">Reject payout request</h3>
+              <button onClick={() => setRejectingId(null)}><X size={18} className="text-gray-400" /></button>
+            </div>
+            <textarea
+              autoFocus
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="e.g. IFSC code looks invalid"
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-[#1B2B4A]/20"
+              rows={3}
+            />
+            <button
+              disabled={!rejectReason.trim() || actionLoading === rejectingId}
+              onClick={handleReject}
+              className="w-full bg-red-600 text-white text-sm font-medium py-2 rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
+            >
+              {actionLoading === rejectingId ? "Rejecting..." : "Reject & notify user"}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

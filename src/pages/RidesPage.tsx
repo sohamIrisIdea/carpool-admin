@@ -1,0 +1,322 @@
+import { useState, useEffect, useCallback } from "react";
+import { Loader2, ChevronLeft, Copy, Check } from "lucide-react";
+import { useAuth } from "../context/AuthContext";
+
+const SITE_URL = import.meta.env.VITE_CONVEX_SITE_URL as string;
+
+interface RideRow {
+  _id: string;
+  driverName: string;
+  originName: string;
+  destinationName: string;
+  departureTime: number;
+  status: string;
+  driverEndedAt: number | null;
+}
+
+interface RequestRow {
+  _id: string;
+  passengerName: string;
+  status: "accepted" | "completed";
+  seatsRequired: number;
+  pickedUpAt: number | null;
+  requestEndedAt: number | null;
+  endedBy: "passenger" | "auto" | "admin" | null;
+}
+
+const STATUS_BADGE: Record<string, string> = {
+  upcoming: "bg-blue-100 text-blue-700",
+  active: "bg-green-100 text-green-700",
+  completed: "bg-gray-100 text-gray-600",
+  cancelled: "bg-red-100 text-red-700",
+};
+
+function formatDateTime(ts: number) {
+  return new Date(ts).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+/** Truncated, monospace, click-to-copy Convex document id — for
+ * disambiguating rides/passengers that might otherwise look identical
+ * (same name, same route). */
+function IdBadge({ id }: { id: string }) {
+  const [copied, setCopied] = useState(false);
+  const short = id.length > 10 ? `${id.slice(0, 6)}…${id.slice(-4)}` : id;
+
+  return (
+    <button
+      type="button"
+      title={id}
+      onClick={(e) => {
+        e.stopPropagation();
+        navigator.clipboard.writeText(id);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      }}
+      className="inline-flex items-center gap-1 font-mono text-xs text-gray-500 hover:text-gray-800 bg-gray-50 hover:bg-gray-100 rounded px-1.5 py-0.5 transition-colors"
+    >
+      {short}
+      {copied ? <Check size={11} className="text-green-600" /> : <Copy size={11} />}
+    </button>
+  );
+}
+
+export default function RidesPage() {
+  const { session, logout } = useAuth();
+  const [rides, setRides] = useState<RideRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [selectedRide, setSelectedRide] = useState<RideRow | null>(null);
+
+  const fetchRides = useCallback(async () => {
+    if (!session) return;
+    try {
+      const res = await fetch(`${SITE_URL}/admin/rides?sessionToken=${encodeURIComponent(session.token)}`);
+      if (res.status === 401) {
+        await logout();
+        window.location.href = "/login";
+        return;
+      }
+      if (!res.ok) {
+        setFetchError(`Server error (${res.status}). Please refresh.`);
+        return;
+      }
+      const data = await res.json();
+      setFetchError(null);
+      setRides(data.rides ?? []);
+    } catch {
+      setFetchError("Could not connect to server. Check your internet connection.");
+    } finally {
+      setLoading(false);
+    }
+  }, [session, logout]);
+
+  useEffect(() => {
+    setLoading(true);
+    fetchRides();
+  }, [fetchRides]);
+
+  useEffect(() => {
+    const id = setInterval(fetchRides, 15_000);
+    return () => clearInterval(id);
+  }, [fetchRides]);
+
+  if (selectedRide) {
+    return <RideDetail ride={selectedRide} onBack={() => setSelectedRide(null)} />;
+  }
+
+  return (
+    <div className="p-6 max-w-7xl mx-auto">
+      {fetchError && (
+        <div className="mb-4 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">
+          <span className="font-semibold">Error:</span> {fetchError}
+        </div>
+      )}
+
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold text-gray-900">Rides</h1>
+        <p className="text-gray-500 text-sm mt-0.5">
+          All rides, with per-passenger completion status once the driver has ended the ride.
+        </p>
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-gray-50 border-b border-gray-200">
+              <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Ride ID</th>
+              <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Driver</th>
+              <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Route</th>
+              <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Departure</th>
+              <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Status</th>
+              <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {loading ? (
+              <tr>
+                <td colSpan={6} className="py-16 text-center">
+                  <Loader2 size={28} className="text-gray-400 animate-spin mx-auto" />
+                </td>
+              </tr>
+            ) : rides.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="py-16 text-center text-gray-400 text-sm">No rides found.</td>
+              </tr>
+            ) : (
+              rides.map((r) => (
+                <tr
+                  key={r._id}
+                  className="hover:bg-gray-50 transition-colors cursor-pointer"
+                  onClick={() => setSelectedRide(r)}
+                >
+                  <td className="px-4 py-3"><IdBadge id={r._id} /></td>
+                  <td className="px-4 py-3 font-medium text-gray-900">{r.driverName}</td>
+                  <td className="px-4 py-3 text-gray-600">{r.originName} &rarr; {r.destinationName}</td>
+                  <td className="px-4 py-3 text-gray-600">{formatDateTime(r.departureTime)}</td>
+                  <td className="px-4 py-3">
+                    <span className={`inline-block text-xs font-medium px-2.5 py-1 rounded-full ${STATUS_BADGE[r.status] ?? "bg-gray-100 text-gray-600"}`}>
+                      {r.status.charAt(0).toUpperCase() + r.status.slice(1)}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-right text-xs font-medium text-blue-600">View &rarr;</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function RideDetail({ ride, onBack }: { ride: RideRow; onBack: () => void }) {
+  const { session, logout } = useAuth();
+  const [requests, setRequests] = useState<RequestRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const fetchRequests = useCallback(async () => {
+    if (!session) return;
+    try {
+      const res = await fetch(
+        `${SITE_URL}/admin/ride-requests?sessionToken=${encodeURIComponent(session.token)}&rideId=${ride._id}`
+      );
+      if (res.status === 401) {
+        await logout();
+        window.location.href = "/login";
+        return;
+      }
+      if (!res.ok) {
+        setFetchError(`Server error (${res.status}). Please refresh.`);
+        return;
+      }
+      const data = await res.json();
+      setFetchError(null);
+      setRequests(data.requests ?? []);
+    } catch {
+      setFetchError("Could not connect to server.");
+    } finally {
+      setLoading(false);
+    }
+  }, [session, logout, ride._id]);
+
+  useEffect(() => {
+    setLoading(true);
+    fetchRequests();
+  }, [fetchRequests]);
+
+  async function handleEndForPassenger(requestId: string) {
+    setActionLoading(requestId);
+    setActionError(null);
+    try {
+      const res = await fetch(`${SITE_URL}/admin/end-ride-for-passenger`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionToken: session?.token, requestId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setActionError(data.error ?? "Failed to end ride for this passenger");
+        return;
+      }
+      await fetchRequests();
+    } catch {
+      setActionError("Could not connect to server.");
+    } finally {
+      setActionLoading(null);
+    }
+  }
+
+  return (
+    <div className="p-6 max-w-7xl mx-auto">
+      <button
+        onClick={onBack}
+        className="flex items-center gap-1 text-sm font-medium text-gray-500 hover:text-gray-800 mb-4"
+      >
+        <ChevronLeft size={16} /> Back to rides
+      </button>
+
+      <div className="mb-6">
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-gray-900">
+            {ride.originName} &rarr; {ride.destinationName}
+          </h1>
+          <IdBadge id={ride._id} />
+        </div>
+        <p className="text-gray-500 text-sm mt-0.5">
+          Driver: {ride.driverName} · {new Date(ride.departureTime).toLocaleString("en-IN")}
+        </p>
+        {!ride.driverEndedAt && (
+          <p className="text-amber-600 text-sm mt-2">
+            The driver hasn't ended this ride yet — passenger completion isn't available until they do.
+          </p>
+        )}
+      </div>
+
+      {(fetchError || actionError) && (
+        <div className="mb-4 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">
+          {actionError ?? fetchError}
+        </div>
+      )}
+
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-gray-50 border-b border-gray-200">
+              <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Request ID</th>
+              <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Passenger</th>
+              <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Picked up</th>
+              <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Status</th>
+              <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Ended by</th>
+              <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Action</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {loading ? (
+              <tr>
+                <td colSpan={6} className="py-16 text-center">
+                  <Loader2 size={28} className="text-gray-400 animate-spin mx-auto" />
+                </td>
+              </tr>
+            ) : requests.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="py-16 text-center text-gray-400 text-sm">No confirmed passengers.</td>
+              </tr>
+            ) : (
+              requests.map((r) => (
+                <tr key={r._id} className="hover:bg-gray-50 transition-colors">
+                  <td className="px-4 py-3"><IdBadge id={r._id} /></td>
+                  <td className="px-4 py-3 font-medium text-gray-900">{r.passengerName}</td>
+                  <td className="px-4 py-3 text-gray-600">{r.pickedUpAt ? "Yes" : "No"}</td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`inline-block text-xs font-medium px-2.5 py-1 rounded-full ${
+                        r.status === "completed" ? "bg-gray-100 text-gray-600" : "bg-amber-100 text-amber-700"
+                      }`}
+                    >
+                      {r.status === "completed" ? "Completed" : "Awaiting completion"}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-gray-600 capitalize">{r.endedBy ?? "—"}</td>
+                  <td className="px-4 py-3">
+                    {r.status === "accepted" && ride.driverEndedAt && (
+                      <button
+                        disabled={actionLoading === r._id}
+                        onClick={() => handleEndForPassenger(r._id)}
+                        className="text-xs font-medium text-blue-600 hover:underline disabled:opacity-40"
+                      >
+                        {actionLoading === r._id ? "Ending…" : "End ride for passenger"}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
