@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Loader2, ChevronLeft, Send, CheckCircle2, RotateCcw, Copy, Check } from "lucide-react";
+import { Loader2, ChevronLeft, Send, CheckCircle2, RotateCcw, Copy, Check, Star, Phone } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 const SITE_URL = import.meta.env.VITE_CONVEX_SITE_URL as string;
@@ -14,6 +14,8 @@ interface TicketRow {
   lastMessageAt: number;
   createdAt: number;
   resolvedAt: number | null;
+  satisfactionRating: number | null;
+  escalated: boolean;
 }
 
 interface TicketMessage {
@@ -30,9 +32,12 @@ interface TicketDetailData {
   category: string;
   userName: string;
   userEmail: string;
+  userPhone: string | null;
   ride: { originName: string; destinationName: string } | null;
   createdAt: number;
   resolvedAt: number | null;
+  satisfactionRating: number | null;
+  escalated: boolean;
   messages: TicketMessage[];
 }
 
@@ -77,6 +82,23 @@ function TicketRefBadge({ ticketId }: { ticketId: string }) {
   );
 }
 
+function RatingStars({ rating }: { rating: number | null }) {
+  if (rating === null) {
+    return <span className="text-xs text-gray-300">Not rated</span>;
+  }
+  return (
+    <span className="inline-flex items-center gap-0.5">
+      {[1, 2, 3, 4, 5].map((star) => (
+        <Star
+          key={star}
+          size={12}
+          className={star <= rating ? "fill-amber-400 text-amber-400" : "text-gray-200"}
+        />
+      ))}
+    </span>
+  );
+}
+
 export default function SupportPage() {
   const { session, logout } = useAuth();
   const [view, setView] = useState<"open" | "history">("open");
@@ -103,7 +125,13 @@ export default function SupportPage() {
         }
         const data = await res.json();
         setFetchError(null);
-        setTickets(data.tickets ?? []);
+        const rows: TicketRow[] = data.tickets ?? [];
+        // Escalated ("not satisfied — talk to a human") tickets jump to the
+        // top of the open queue so they don't get buried by activity order.
+        if (status === "open") {
+          rows.sort((a, b) => Number(b.escalated) - Number(a.escalated));
+        }
+        setTickets(rows);
       } catch {
         setFetchError("Could not connect to server.");
       } finally {
@@ -189,10 +217,19 @@ export default function SupportPage() {
               tickets.map((t) => (
                 <tr
                   key={t._id}
-                  className="hover:bg-gray-50 transition-colors cursor-pointer"
+                  className={`hover:bg-gray-50 transition-colors cursor-pointer ${t.escalated ? "bg-red-50/60" : ""}`}
                   onClick={() => setSelectedTicketId(t._id)}
                 >
-                  <td className="px-4 py-3"><TicketRefBadge ticketId={t._id} /></td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-1.5">
+                      <TicketRefBadge ticketId={t._id} />
+                      {t.escalated && (
+                        <span className="text-[10px] font-semibold text-red-700 bg-red-100 rounded px-1.5 py-0.5">
+                          Escalated
+                        </span>
+                      )}
+                    </div>
+                  </td>
                   <td className="px-4 py-3">
                     <div className="font-medium text-gray-900">{t.userName}</div>
                     <div className="text-gray-400 text-xs">{t.userEmail}</div>
@@ -204,6 +241,11 @@ export default function SupportPage() {
                   <td className="px-4 py-3 text-gray-600 max-w-xs truncate">{t.lastMessagePreview}</td>
                   <td className="px-4 py-3 text-gray-600">
                     {formatDateTime(view === "open" ? t.lastMessageAt : t.resolvedAt ?? t.lastMessageAt)}
+                    {view === "history" && (
+                      <div className="mt-1">
+                        <RatingStars rating={t.satisfactionRating} />
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-right text-xs font-medium text-blue-600">View &rarr;</td>
                 </tr>
@@ -364,11 +406,33 @@ function TicketDetail({ ticketId, onBack }: { ticketId: string; onBack: () => vo
                 >
                   {ticket.status === "open" ? "Open" : "Resolved"}
                 </span>
+                {ticket.escalated && (
+                  <span className="text-xs font-semibold text-red-700 bg-red-100 px-2.5 py-1 rounded-full">
+                    Not satisfied — wants a human / callback
+                  </span>
+                )}
+                {ticket.status === "resolved" && <RatingStars rating={ticket.satisfactionRating} />}
               </div>
               <p className="text-gray-500 text-sm mt-0.5">
                 {ticket.userName} ({ticket.userEmail})
                 {ticket.ride && ` · ${ticket.ride.originName} → ${ticket.ride.destinationName}`}
               </p>
+              <div className="mt-1">
+                {ticket.userPhone ? (
+                  <a
+                    href={`tel:${ticket.userPhone}`}
+                    className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-600 hover:text-blue-800"
+                  >
+                    <Phone size={14} />
+                    {ticket.userPhone}
+                  </a>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-sm text-gray-400">
+                    <Phone size={14} />
+                    No phone on file
+                  </span>
+                )}
+              </div>
             </div>
             {ticket.status === "open" ? (
               <button

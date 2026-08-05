@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "deploy:dev": "tsc && vite build --mode development && firebase deploy --only hosting:dev",
+    "deploy:prod": "tsc && vite build && firebase deploy --only hosting:prod"
   },
   "dependencies": {
     "react": "^19.0.0",

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { Loader2, ChevronLeft, Copy, Check } from "lucide-react";
+import { Loader2, ChevronLeft, Copy, Check, CheckCircle2 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 const SITE_URL = import.meta.env.VITE_CONVEX_SITE_URL as string;
@@ -22,6 +22,7 @@ interface RequestRow {
   pickedUpAt: number | null;
   requestEndedAt: number | null;
   endedBy: "passenger" | "auto" | "admin" | null;
+  walletCreditedAt: number | null;
 }
 
 const STATUS_BADGE: Record<string, string> = {
@@ -157,6 +158,11 @@ export default function RidesPage() {
                     <span className={`inline-block text-xs font-medium px-2.5 py-1 rounded-full ${STATUS_BADGE[r.status] ?? "bg-gray-100 text-gray-600"}`}>
                       {r.status.charAt(0).toUpperCase() + r.status.slice(1)}
                     </span>
+                    {r.status === "active" && r.driverEndedAt && (
+                      <span className="ml-1.5 inline-block text-xs font-medium px-2.5 py-1 rounded-full bg-amber-100 text-amber-700">
+                        Ended by driver
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-right text-xs font-medium text-blue-600">View &rarr;</td>
                 </tr>
@@ -176,6 +182,8 @@ function RideDetail({ ride, onBack }: { ride: RideRow; onBack: () => void }) {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [forceCompleting, setForceCompleting] = useState(false);
+  const [forceCompleted, setForceCompleted] = useState(false);
 
   const fetchRequests = useCallback(async () => {
     if (!session) return;
@@ -229,6 +237,29 @@ function RideDetail({ ride, onBack }: { ride: RideRow; onBack: () => void }) {
     }
   }
 
+  async function handleForceComplete() {
+    setForceCompleting(true);
+    setActionError(null);
+    try {
+      const res = await fetch(`${SITE_URL}/admin/force-complete-ride`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionToken: session?.token, rideId: ride._id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setActionError(data.error ?? "Failed to complete ride");
+        return;
+      }
+      setForceCompleted(true);
+      await fetchRequests();
+    } catch {
+      setActionError("Could not connect to server.");
+    } finally {
+      setForceCompleting(false);
+    }
+  }
+
   return (
     <div className="p-6 max-w-7xl mx-auto">
       <button
@@ -248,9 +279,26 @@ function RideDetail({ ride, onBack }: { ride: RideRow; onBack: () => void }) {
         <p className="text-gray-500 text-sm mt-0.5">
           Driver: {ride.driverName} · {new Date(ride.departureTime).toLocaleString("en-IN")}
         </p>
-        {!ride.driverEndedAt && (
-          <p className="text-amber-600 text-sm mt-2">
-            The driver hasn't ended this ride yet — passenger completion isn't available until they do.
+        {!forceCompleted && ride.status === "active" && (
+          <div className="mt-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5 flex items-center justify-between gap-3">
+            <p className="text-amber-700 text-sm">
+              {ride.driverEndedAt
+                ? "The driver has ended their own side of this ride, but the ride itself only completes — and the driver gets paid — once every passenger confirms their own drop-off (or the 30/60-min automatic flow resolves it). If a passenger is stuck, you can close the ride out here."
+                : "The driver hasn't ended this ride yet, and nothing completes — for either side — until they do (or you force it here). If every passenger is already done and the driver is stuck (e.g. never near the destination), you can close the ride out below."}
+            </p>
+            <button
+              onClick={handleForceComplete}
+              disabled={forceCompleting}
+              className="shrink-0 flex items-center gap-1.5 bg-[#1B2B4A] text-white text-xs font-medium px-3 py-2 rounded-lg hover:bg-[#243a63] transition-colors disabled:opacity-50"
+            >
+              <CheckCircle2 size={14} />
+              {forceCompleting ? "Completing…" : "Force Complete Ride"}
+            </button>
+          </div>
+        )}
+        {forceCompleted && (
+          <p className="text-green-600 text-sm mt-2 flex items-center gap-1.5">
+            <CheckCircle2 size={14} /> Confirmed — payment hold cleared for manual payout.
           </p>
         )}
       </div>
@@ -270,19 +318,20 @@ function RideDetail({ ride, onBack }: { ride: RideRow; onBack: () => void }) {
               <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Picked up</th>
               <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Status</th>
               <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Ended by</th>
+              <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Driver paid</th>
               <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {loading ? (
               <tr>
-                <td colSpan={6} className="py-16 text-center">
+                <td colSpan={7} className="py-16 text-center">
                   <Loader2 size={28} className="text-gray-400 animate-spin mx-auto" />
                 </td>
               </tr>
             ) : requests.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-16 text-center text-gray-400 text-sm">No confirmed passengers.</td>
+                <td colSpan={7} className="py-16 text-center text-gray-400 text-sm">No confirmed passengers.</td>
               </tr>
             ) : (
               requests.map((r) => (
@@ -300,6 +349,19 @@ function RideDetail({ ride, onBack }: { ride: RideRow; onBack: () => void }) {
                     </span>
                   </td>
                   <td className="px-4 py-3 text-gray-600 capitalize">{r.endedBy ?? "—"}</td>
+                  <td className="px-4 py-3">
+                    {r.status !== "completed" ? (
+                      <span className="text-gray-400">—</span>
+                    ) : r.walletCreditedAt ? (
+                      <span className="inline-block text-xs font-medium px-2.5 py-1 rounded-full bg-green-100 text-green-700">
+                        Paid
+                      </span>
+                    ) : (
+                      <span className="inline-block text-xs font-medium px-2.5 py-1 rounded-full bg-amber-100 text-amber-700">
+                        Held
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-3">
                     {r.status === "accepted" && ride.driverEndedAt && (
                       <button

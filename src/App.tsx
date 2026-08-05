@@ -9,6 +9,7 @@ import BroadcastPage from "./pages/BroadcastPage";
 import PaymentsPage from "./pages/PaymentsPage";
 import RidesPage from "./pages/RidesPage";
 import SupportPage from "./pages/SupportPage";
+import ReferralsPage from "./pages/ReferralsPage";
 import RequireAuth from "./components/RequireAuth";
 
 export default function App() {
@@ -32,6 +33,7 @@ export default function App() {
             <Route path="broadcast" element={<BroadcastPage />} />
             <Route path="payments" element={<PaymentsPage />} />
             <Route path="rides" element={<RidesPage />} />
+            <Route path="referrals" element={<ReferralsPage />} />
             <Route path="support" element={<SupportPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/identity-verification" replace />} />

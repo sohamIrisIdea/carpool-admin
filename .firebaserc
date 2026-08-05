@@ -1,0 +1,17 @@
+{
+  "projects": {
+    "default": "carpool-6aeb9"
+  },
+  "targets": {
+    "carpool-6aeb9": {
+      "hosting": {
+        "dev": [
+          "carpool-admin-dev"
+        ],
+        "prod": [
+          "carpool-admin-prod"
+        ]
+      }
+    }
+  }
+}
