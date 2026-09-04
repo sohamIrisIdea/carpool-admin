@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { MessageSquare, XCircle, CheckCircle, Loader2 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import SocietyVerificationModal, { SocietyRecord } from "../components/SocietyVerificationModal";
+import SocietyVerificationModal, { CommunityKind, CommunityRecord } from "../components/SocietyVerificationModal";
 
 const SITE_URL = import.meta.env.VITE_CONVEX_SITE_URL as string;
 
@@ -20,22 +20,36 @@ function formatDateTime(ts: number) {
   });
 }
 
+// Tabs backed by a real, wired-up entity type. Groups remains a
+// "Coming soon" placeholder until that entity exists too.
+const KIND_BY_TAB: Partial<Record<CommunityTab, CommunityKind>> = {
+  societies: "society",
+  organizations: "organization",
+  institutes: "institute",
+};
+
 export default function CommunityVerificationPage() {
   const { session, logout } = useAuth();
   const [communityTab, setCommunityTab] = useState<CommunityTab>("societies");
-  const [societies, setSocieties] = useState<SocietyRecord[]>([]);
+  const [records, setRecords] = useState<CommunityRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [filter, setFilter] = useState<StatusFilter>("all");
-  const [selectedSociety, setSelectedSociety] = useState<SocietyRecord | null>(null);
+  const [selectedRecord, setSelectedRecord] = useState<CommunityRecord | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
-  const fetchSocieties = useCallback(async () => {
-    if (!session) return;
+  const activeKind = KIND_BY_TAB[communityTab] ?? null;
+  const prefix = activeKind === "society" ? "society" : activeKind === "institute" ? "institute" : "organization";
+  const idParam = activeKind === "society" ? "societyId" : activeKind === "institute" ? "instituteId" : "organizationId";
+  const entityLabel = activeKind === "society" ? "Society" : activeKind === "institute" ? "Institute" : "Organization";
+  const listKey = activeKind === "society" ? "societies" : activeKind === "institute" ? "institutes" : "organizations";
+
+  const fetchRecords = useCallback(async () => {
+    if (!session || !activeKind) return;
     try {
       const statusParam = filter === "all" ? "" : `&status=${filter}`;
       const res = await fetch(
-        `${SITE_URL}/admin/society-verifications?sessionToken=${encodeURIComponent(session.token)}${statusParam}`
+        `${SITE_URL}/admin/${prefix}-verifications?sessionToken=${encodeURIComponent(session.token)}${statusParam}`
       );
       if (res.status === 401) {
         await logout();
@@ -48,59 +62,59 @@ export default function CommunityVerificationPage() {
       }
       const data = await res.json();
       setFetchError(null);
-      setSocieties(data.societies ?? []);
+      setRecords(data[listKey] ?? []);
     } catch {
       setFetchError("Could not connect to server. Check your internet connection.");
     } finally {
       setLoading(false);
     }
-  }, [session, filter, logout]);
+  }, [session, filter, logout, activeKind, prefix, listKey]);
 
   useEffect(() => {
-    if (communityTab !== "societies") return;
+    if (!activeKind) return;
     setLoading(true);
-    fetchSocieties();
-  }, [fetchSocieties, communityTab]);
+    fetchRecords();
+  }, [fetchRecords, activeKind]);
 
   useEffect(() => {
-    if (communityTab !== "societies") return;
-    const id = setInterval(fetchSocieties, 15_000);
+    if (!activeKind) return;
+    const id = setInterval(fetchRecords, 15_000);
     return () => clearInterval(id);
-  }, [fetchSocieties, communityTab]);
+  }, [fetchRecords, activeKind]);
 
-  async function handleApprove(societyId: string) {
-    setActionLoading(societyId);
+  async function handleApprove(id: string) {
+    setActionLoading(id);
     try {
-      await fetch(`${SITE_URL}/admin/society-approve`, {
+      await fetch(`${SITE_URL}/admin/${prefix}-approve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionToken: session?.token, societyId }),
+        body: JSON.stringify({ sessionToken: session?.token, [idParam]: id }),
       });
-      await fetchSocieties();
+      await fetchRecords();
     } finally {
       setActionLoading(null);
     }
   }
 
-  async function handleReject(societyId: string) {
-    setActionLoading(societyId);
+  async function handleReject(id: string) {
+    setActionLoading(id);
     try {
-      await fetch(`${SITE_URL}/admin/society-reject`, {
+      await fetch(`${SITE_URL}/admin/${prefix}-reject`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionToken: session?.token, societyId }),
+        body: JSON.stringify({ sessionToken: session?.token, [idParam]: id }),
       });
-      await fetchSocieties();
+      await fetchRecords();
     } finally {
       setActionLoading(null);
     }
   }
 
   const counts = {
-    all: societies.length,
-    pending: societies.filter((s) => s.verificationStatus === "pending").length,
-    approved: societies.filter((s) => s.verificationStatus === "approved").length,
-    rejected: societies.filter((s) => s.verificationStatus === "rejected").length,
+    all: records.length,
+    pending: records.filter((r) => r.verificationStatus === "pending").length,
+    approved: records.filter((r) => r.verificationStatus === "approved").length,
+    rejected: records.filter((r) => r.verificationStatus === "rejected").length,
   };
 
   const filterTabs: { key: StatusFilter; label: string }[] = [
@@ -151,8 +165,8 @@ export default function CommunityVerificationPage() {
         </nav>
       </div>
 
-      {/* Non-societies tabs: coming soon */}
-      {communityTab !== "societies" ? (
+      {/* Tabs without a wired-up entity yet: coming soon */}
+      {!activeKind ? (
         <div className="flex flex-col items-center justify-center py-24 gap-3">
           <div className="w-14 h-14 rounded-2xl bg-gray-100 flex items-center justify-center">
             <svg xmlns="http://www.w3.org/2000/svg" className="w-7 h-7 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -187,13 +201,13 @@ export default function CommunityVerificationPage() {
               <thead>
                 <tr className="bg-gray-50 border-b border-gray-200">
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
-                    Society Name
+                    {entityLabel} Name
                   </th>
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
                     Address
                   </th>
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
-                    Society Admin
+                    {entityLabel} Admin
                   </th>
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
                     Admin Email
@@ -219,60 +233,60 @@ export default function CommunityVerificationPage() {
                       <Loader2 size={28} className="text-gray-400 animate-spin mx-auto" />
                     </td>
                   </tr>
-                ) : societies.length === 0 ? (
+                ) : records.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-16 text-center text-gray-400 text-sm">
-                      No society verification requests found.
+                      No {entityLabel.toLowerCase()} verification requests found.
                     </td>
                   </tr>
                 ) : (
-                  societies.map((society) => (
-                    <tr key={society._id} className="hover:bg-gray-50 transition-colors">
-                      {/* Society name */}
+                  records.map((record) => (
+                    <tr key={record._id} className="hover:bg-gray-50 transition-colors">
+                      {/* Name */}
                       <td className="px-4 py-3">
                         <button
                           className="flex items-center gap-2 text-left"
-                          onClick={() => setSelectedSociety(society)}
+                          onClick={() => setSelectedRecord(record)}
                         >
-                          {society.imageUrl ? (
+                          {record.imageUrl ? (
                             <img
-                              src={society.imageUrl}
-                              alt={society.name}
+                              src={record.imageUrl}
+                              alt={record.name}
                               className="w-8 h-8 rounded-lg object-cover flex-shrink-0"
                             />
                           ) : (
                             <div className="w-8 h-8 rounded-lg bg-[#1B2B4A]/10 flex items-center justify-center flex-shrink-0 text-[#1B2B4A] text-xs font-bold">
-                              {society.name.slice(0, 2).toUpperCase()}
+                              {record.name.slice(0, 2).toUpperCase()}
                             </div>
                           )}
                           <span className="font-medium text-gray-900 hover:text-blue-600 transition-colors">
-                            {society.name}
+                            {record.name}
                           </span>
                         </button>
                       </td>
 
                       {/* Address */}
                       <td className="px-4 py-3 text-gray-600 max-w-[180px]">
-                        <p className="line-clamp-2 text-sm">{society.address}</p>
-                        <p className="text-xs text-gray-400">{society.city}, {society.country}</p>
+                        <p className="line-clamp-2 text-sm">{record.address}</p>
+                        <p className="text-xs text-gray-400">{record.city}, {record.country}</p>
                       </td>
 
-                      {/* Society Admin */}
-                      <td className="px-4 py-3 font-medium text-gray-700">{society.adminName}</td>
+                      {/* Admin */}
+                      <td className="px-4 py-3 font-medium text-gray-700">{record.adminName}</td>
 
                       {/* Admin Email */}
-                      <td className="px-4 py-3 text-gray-500 text-xs">{society.adminEmail}</td>
+                      <td className="px-4 py-3 text-gray-500 text-xs">{record.adminEmail}</td>
 
                       {/* Admin Phone */}
-                      <td className="px-4 py-3 text-gray-500 text-xs">{society.adminPhone ?? "—"}</td>
+                      <td className="px-4 py-3 text-gray-500 text-xs">{record.adminPhone ?? "—"}</td>
 
                       {/* Submitted on */}
-                      <td className="px-4 py-3 text-gray-600">{formatDateTime(society.submittedAt)}</td>
+                      <td className="px-4 py-3 text-gray-600">{formatDateTime(record.submittedAt)}</td>
 
                       {/* Status */}
                       <td className="px-4 py-3">
-                        <span className={`inline-block text-xs font-medium px-2.5 py-1 rounded-full ${STATUS_BADGE[society.verificationStatus]}`}>
-                          {society.verificationStatus.charAt(0).toUpperCase() + society.verificationStatus.slice(1)}
+                        <span className={`inline-block text-xs font-medium px-2.5 py-1 rounded-full ${STATUS_BADGE[record.verificationStatus]}`}>
+                          {record.verificationStatus.charAt(0).toUpperCase() + record.verificationStatus.slice(1)}
                         </span>
                       </td>
 
@@ -281,26 +295,26 @@ export default function CommunityVerificationPage() {
                         <div className="flex items-center gap-2">
                           <button
                             title="Send Message"
-                            onClick={() => setSelectedSociety(society)}
+                            onClick={() => setSelectedRecord(record)}
                             className="p-1.5 rounded-md text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-colors"
                           >
                             <MessageSquare size={16} />
                           </button>
                           <button
                             title="Reject"
-                            disabled={actionLoading === society._id}
-                            onClick={() => handleReject(society._id)}
+                            disabled={actionLoading === record._id}
+                            onClick={() => handleReject(record._id)}
                             className="p-1.5 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors disabled:opacity-40"
                           >
-                            {actionLoading === society._id
+                            {actionLoading === record._id
                               ? <Loader2 size={16} className="animate-spin" />
                               : <XCircle size={16} />
                             }
                           </button>
                           <button
                             title="Accept"
-                            disabled={actionLoading === society._id}
-                            onClick={() => handleApprove(society._id)}
+                            disabled={actionLoading === record._id}
+                            onClick={() => handleApprove(record._id)}
                             className="p-1.5 rounded-md text-gray-400 hover:text-green-600 hover:bg-green-50 transition-colors disabled:opacity-40"
                           >
                             <CheckCircle size={16} />
@@ -317,11 +331,12 @@ export default function CommunityVerificationPage() {
       )}
 
       {/* Modal */}
-      {selectedSociety && session && (
+      {selectedRecord && session && activeKind && (
         <SocietyVerificationModal
-          society={selectedSociety}
+          kind={activeKind}
+          record={selectedRecord}
           sessionToken={session.token}
-          onClose={() => setSelectedSociety(null)}
+          onClose={() => setSelectedRecord(null)}
           onApprove={handleApprove}
           onReject={handleReject}
         />

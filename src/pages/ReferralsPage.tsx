@@ -13,6 +13,9 @@ interface ReferralData {
   rewardAmount: number;
   rideThreshold: number;
   inviteMessageTemplate: string;
+  inviteSentReward: number;
+  signupReward: number;
+  maxPaidInvitesPerDay: number;
   faqs: Faq[];
 }
 
@@ -46,6 +49,9 @@ export default function ReferralsPage() {
         rewardAmount: body.settings.rewardAmount,
         rideThreshold: body.settings.rideThreshold,
         inviteMessageTemplate: body.settings.inviteMessageTemplate,
+        inviteSentReward: body.settings.inviteSentReward,
+        signupReward: body.settings.signupReward,
+        maxPaidInvitesPerDay: body.settings.maxPaidInvitesPerDay,
         faqs: (body.faqs ?? []).map((f: Faq) => ({ question: f.question, answer: f.answer })),
       });
     } catch {
@@ -168,6 +174,53 @@ export default function ReferralsPage() {
                 onChange={(e) => setData({ ...data, inviteMessageTemplate: e.target.value })}
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B2B4A]/20"
               />
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl border border-gray-200 p-6 space-y-6">
+            <div>
+              <h2 className="text-sm font-semibold text-gray-900">Contact invite rewards</h2>
+              <p className="text-gray-500 text-xs mt-0.5">
+                Paid separately from the reward above — invite-sent pays immediately when someone
+                taps Invite (no confirmation the SMS was sent, so it's capped per day); signup
+                pays the referrer the moment someone joins with their code, before any rides.
+              </p>
+            </div>
+
+            <div className="flex gap-4">
+              <div>
+                <label className="block text-sm text-gray-600 mb-1">Per invite sent (₹)</label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={data.inviteSentReward}
+                  onChange={(e) => setData({ ...data, inviteSentReward: Number(e.target.value) })}
+                  className="w-40 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B2B4A]/20"
+                />
+              </div>
+              <div>
+                <label className="block text-sm text-gray-600 mb-1">Per signup via code (₹)</label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={data.signupReward}
+                  onChange={(e) => setData({ ...data, signupReward: Number(e.target.value) })}
+                  className="w-40 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B2B4A]/20"
+                />
+              </div>
+              <div>
+                <label className="block text-sm text-gray-600 mb-1">Max paid invites / day</label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={data.maxPaidInvitesPerDay}
+                  onChange={(e) => setData({ ...data, maxPaidInvitesPerDay: Number(e.target.value) })}
+                  className="w-40 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B2B4A]/20"
+                />
+              </div>
             </div>
           </div>
 

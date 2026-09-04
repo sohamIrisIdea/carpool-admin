@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { LayoutDashboard, ShieldCheck, Users, Megaphone, Wallet, Car, LifeBuoy, Gift } from "lucide-react";
+import { LayoutDashboard, ShieldCheck, Users, Megaphone, Wallet, Car, LifeBuoy, Gift, RefreshCw } from "lucide-react";
 
 const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -10,6 +10,7 @@ const navItems = [
   { to: "/referrals", label: "Referrals", icon: Gift },
   { to: "/support", label: "Help & Support", icon: LifeBuoy },
   { to: "/broadcast", label: "Broadcast", icon: Megaphone },
+  { to: "/app-update", label: "App Update", icon: RefreshCw },
 ];
 
 export default function Sidebar() {

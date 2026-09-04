@@ -6,7 +6,11 @@ import {
 
 const SITE_URL = import.meta.env.VITE_CONVEX_SITE_URL as string;
 
-export interface SocietyRecord {
+export type CommunityKind = "society" | "organization" | "institute";
+
+// Normalized shape shared by both /admin/society-verifications and
+// /admin/organization-verifications so this one component can render either.
+export interface CommunityRecord {
   _id: string;
   name: string;
   address: string;
@@ -14,7 +18,8 @@ export interface SocietyRecord {
   country: string;
   verificationStatus: "pending" | "approved" | "rejected";
   submittedAt: number;
-  addressProofMimeType: string | null;
+  documentMimeType: string | null;
+  documentType: string | null;
   imageUrl: string | null;
   adminName: string;
   adminEmail: string;
@@ -29,11 +34,12 @@ interface AdminMessage {
 }
 
 interface Props {
-  society: SocietyRecord;
+  kind: CommunityKind;
+  record: CommunityRecord;
   sessionToken: string;
   onClose: () => void;
-  onApprove: (societyId: string) => Promise<void>;
-  onReject: (societyId: string) => Promise<void>;
+  onApprove: (id: string) => Promise<void>;
+  onReject: (id: string) => Promise<void>;
 }
 
 const STATUS_BADGE: Record<string, string> = {
@@ -56,7 +62,7 @@ function formatShort(ts: number) {
 }
 
 export default function SocietyVerificationModal({
-  society, sessionToken, onClose, onApprove, onReject,
+  kind, record, sessionToken, onClose, onApprove, onReject,
 }: Props) {
   const [docUrl, setDocUrl] = useState<string | null>(null);
   const [docLoading, setDocLoading] = useState(true);
@@ -67,26 +73,32 @@ export default function SocietyVerificationModal({
   const [messages, setMessages] = useState<AdminMessage[]>([]);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
+  const prefix = kind === "society" ? "society" : kind === "institute" ? "institute" : "organization";
+  const idParam = kind === "society" ? "societyId" : kind === "institute" ? "instituteId" : "organizationId";
+  const entityLabel = kind === "society" ? "Society" : kind === "institute" ? "Institute" : "Organization";
+  const documentLabel = kind === "society" ? "Address Proof" : "Verification Document";
+
   useEffect(() => {
     setDocLoading(true);
     fetch(
-      `${SITE_URL}/admin/society-document-url?sessionToken=${encodeURIComponent(sessionToken)}&societyId=${encodeURIComponent(society._id)}`
+      `${SITE_URL}/admin/${prefix}-document-url?sessionToken=${encodeURIComponent(sessionToken)}&${idParam}=${encodeURIComponent(record._id)}`
     )
       .then((r) => r.json())
       .then((data) => setDocUrl(data.url ?? null))
       .catch(() => setDocUrl(null))
       .finally(() => setDocLoading(false));
-  }, [society._id, sessionToken]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [record._id, sessionToken, prefix]);
 
   useEffect(() => {
     fetchMessages();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [society._id, sessionToken]);
+  }, [record._id, sessionToken]);
 
   async function fetchMessages() {
     try {
       const res = await fetch(
-        `${SITE_URL}/admin/society-messages?sessionToken=${encodeURIComponent(sessionToken)}&societyId=${encodeURIComponent(society._id)}`
+        `${SITE_URL}/admin/${prefix}-messages?sessionToken=${encodeURIComponent(sessionToken)}&${idParam}=${encodeURIComponent(record._id)}`
       );
       const data = await res.json();
       setMessages(data.messages ?? []);
@@ -97,13 +109,13 @@ export default function SocietyVerificationModal({
 
   async function handleApprove() {
     setActionLoading("approve");
-    try { await onApprove(society._id); onClose(); }
+    try { await onApprove(record._id); onClose(); }
     finally { setActionLoading(null); }
   }
 
   async function handleReject() {
     setActionLoading("reject");
-    try { await onReject(society._id); onClose(); }
+    try { await onReject(record._id); onClose(); }
     finally { setActionLoading(null); }
   }
 
@@ -111,10 +123,10 @@ export default function SocietyVerificationModal({
     if (!messageText.trim()) return;
     setMessageSending(true);
     try {
-      await fetch(`${SITE_URL}/admin/society-send-message`, {
+      await fetch(`${SITE_URL}/admin/${prefix}-send-message`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionToken, societyId: society._id, message: messageText.trim() }),
+        body: JSON.stringify({ sessionToken, [idParam]: record._id, message: messageText.trim() }),
       });
       setMessageText("");
       setShowMessageCompose(false);
@@ -127,7 +139,7 @@ export default function SocietyVerificationModal({
   async function handleDeleteMessage(messageId: string) {
     setDeletingId(messageId);
     try {
-      await fetch(`${SITE_URL}/admin/society-delete-message`, {
+      await fetch(`${SITE_URL}/admin/${prefix}-delete-message`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionToken, messageId }),
@@ -138,16 +150,16 @@ export default function SocietyVerificationModal({
     }
   }
 
-  const status = society.verificationStatus;
+  const status = record.verificationStatus;
   const statusLabel = status.charAt(0).toUpperCase() + status.slice(1);
-  const isImage = society.addressProofMimeType?.startsWith("image/");
+  const isImage = record.documentMimeType?.startsWith("image/");
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 bg-[#1B2B4A] rounded-t-2xl">
-          <h2 className="text-white font-semibold text-base">Society Verification Details</h2>
+          <h2 className="text-white font-semibold text-base">{entityLabel} Verification Details</h2>
           <button onClick={onClose} className="text-white/70 hover:text-white transition-colors">
             <X size={20} />
           </button>
@@ -155,14 +167,14 @@ export default function SocietyVerificationModal({
 
         {/* Scrollable body */}
         <div className="flex-1 overflow-y-auto p-6 space-y-5">
-          {/* Society info card */}
+          {/* Entity info card */}
           <div className="border border-gray-200 rounded-xl p-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                {society.imageUrl ? (
+                {record.imageUrl ? (
                   <img
-                    src={society.imageUrl}
-                    alt={society.name}
+                    src={record.imageUrl}
+                    alt={record.name}
                     className="w-14 h-14 rounded-xl object-cover flex-shrink-0"
                   />
                 ) : (
@@ -171,8 +183,8 @@ export default function SocietyVerificationModal({
                   </div>
                 )}
                 <div>
-                  <p className="font-semibold text-gray-900 text-base">{society.name}</p>
-                  <p className="text-sm text-gray-500 mt-0.5">{society.address}, {society.city}</p>
+                  <p className="font-semibold text-gray-900 text-base">{record.name}</p>
+                  <p className="text-sm text-gray-500 mt-0.5">{record.address}, {record.city}</p>
                   <span className={`inline-block mt-1 text-xs font-medium px-2.5 py-0.5 rounded-full ${STATUS_BADGE[status]}`}>
                     {statusLabel}
                   </span>
@@ -180,46 +192,49 @@ export default function SocietyVerificationModal({
               </div>
               <div className="text-right text-xs text-gray-500 flex-shrink-0">
                 <p className="font-medium text-gray-600 mb-0.5">SUBMITTED ON</p>
-                <p>{formatDate(society.submittedAt)}</p>
+                <p>{formatDate(record.submittedAt)}</p>
               </div>
             </div>
 
             <div className="mt-4 flex flex-wrap gap-4 text-sm text-gray-600 border-t border-gray-100 pt-4">
               <div className="flex items-center gap-1.5">
                 <div className="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center text-xs font-semibold text-gray-600 flex-shrink-0">
-                  {society.adminName.slice(0, 1).toUpperCase()}
+                  {record.adminName.slice(0, 1).toUpperCase()}
                 </div>
-                <span className="font-medium text-gray-700">{society.adminName}</span>
-                <span className="text-gray-400 text-xs">(Society Admin)</span>
+                <span className="font-medium text-gray-700">{record.adminName}</span>
+                <span className="text-gray-400 text-xs">({entityLabel} Admin)</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <Mail size={14} className="text-gray-400" />
-                {society.adminEmail}
+                {record.adminEmail}
               </div>
-              {society.adminPhone && (
+              {record.adminPhone && (
                 <div className="flex items-center gap-1.5">
                   <Phone size={14} className="text-gray-400" />
-                  {society.adminPhone}
+                  {record.adminPhone}
                 </div>
               )}
               <div className="flex items-center gap-1.5">
                 <Calendar size={14} className="text-gray-400" />
-                {society.country}
+                {record.country}
               </div>
             </div>
           </div>
 
-          {/* Address Proof */}
+          {/* Document */}
           <div>
             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">
-              Address Proof
+              {documentLabel}
+              {record.documentType && (
+                <span className="ml-2 normal-case font-medium text-gray-700">— {record.documentType}</span>
+              )}
             </p>
             <div className="border border-gray-200 rounded-xl overflow-hidden bg-gray-50 flex items-center justify-center min-h-48">
               {docLoading ? (
                 <Loader2 size={28} className="text-gray-400 animate-spin" />
               ) : docUrl ? (
                 isImage ? (
-                  <img src={docUrl} alt="Address Proof" className="w-full object-contain max-h-72" />
+                  <img src={docUrl} alt={documentLabel} className="w-full object-contain max-h-72" />
                 ) : (
                   <div className="flex flex-col items-center gap-3 py-8">
                     <svg xmlns="http://www.w3.org/2000/svg" className="w-14 h-14 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -238,7 +253,7 @@ export default function SocietyVerificationModal({
                   </div>
                 )
               ) : (
-                <p className="text-gray-400 text-sm">No address proof uploaded</p>
+                <p className="text-gray-400 text-sm">No document uploaded</p>
               )}
             </div>
             {/* Preview link for images too */}
@@ -277,7 +292,7 @@ export default function SocietyVerificationModal({
                 <textarea
                   value={messageText}
                   onChange={(e) => setMessageText(e.target.value)}
-                  placeholder="Type feedback for the society admin..."
+                  placeholder={`Type feedback for the ${entityLabel.toLowerCase()} admin...`}
                   rows={3}
                   className="w-full text-sm bg-white border border-blue-200 rounded-lg px-3 py-2 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 />
