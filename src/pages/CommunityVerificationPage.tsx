@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
-import { MessageSquare, XCircle, CheckCircle, Loader2 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { MessageSquare, XCircle, CheckCircle, Loader2, Pencil } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import SocietyVerificationModal, { CommunityKind, CommunityRecord } from "../components/SocietyVerificationModal";
+import type { EditCommunityState } from "./AddCommunityPage";
 
 const SITE_URL = import.meta.env.VITE_CONVEX_SITE_URL as string;
 
@@ -30,6 +32,7 @@ const KIND_BY_TAB: Partial<Record<CommunityTab, CommunityKind>> = {
 
 export default function CommunityVerificationPage() {
   const { session, logout } = useAuth();
+  const navigate = useNavigate();
   const [communityTab, setCommunityTab] = useState<CommunityTab>("societies");
   const [records, setRecords] = useState<CommunityRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -81,6 +84,24 @@ export default function CommunityVerificationPage() {
     const id = setInterval(fetchRecords, 15_000);
     return () => clearInterval(id);
   }, [fetchRecords, activeKind]);
+
+  function handleEdit(record: CommunityRecord) {
+    if (!activeKind) return;
+    const edit: EditCommunityState = {
+      kind: activeKind,
+      id: record._id,
+      name: record.name,
+      address: record.address,
+      city: record.city,
+      country: record.country,
+      pincode: record.pincode,
+      landmark: record.landmark,
+      latitude: record.latitude,
+      longitude: record.longitude,
+      imageUrl: record.imageUrl,
+    };
+    navigate("/add-community", { state: { edit } });
+  }
 
   async function handleApprove(id: string) {
     setActionLoading(id);
@@ -294,12 +315,21 @@ export default function CommunityVerificationPage() {
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
                           <button
+                            title="Edit"
+                            onClick={() => handleEdit(record)}
+                            className="p-1.5 rounded-md text-gray-400 hover:text-[#1B2B4A] hover:bg-gray-100 transition-colors"
+                          >
+                            <Pencil size={16} />
+                          </button>
+                          <button
                             title="Send Message"
                             onClick={() => setSelectedRecord(record)}
                             className="p-1.5 rounded-md text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-colors"
                           >
                             <MessageSquare size={16} />
                           </button>
+                          {record.verificationStatus === "pending" && (
+                          <>
                           <button
                             title="Reject"
                             disabled={actionLoading === record._id}
@@ -319,6 +349,8 @@ export default function CommunityVerificationPage() {
                           >
                             <CheckCircle size={16} />
                           </button>
+                          </>
+                          )}
                         </div>
                       </td>
                     </tr>

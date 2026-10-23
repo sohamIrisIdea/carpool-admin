@@ -6,12 +6,13 @@
     "carpool-6aeb9": {
       "hosting": {
         "dev": [
-          "carpool-admin-dev"
+          "commuride-admin-dev"
         ],
         "prod": [
-          "carpool-admin-prod"
+          "commuride-admin-prod"
         ]
       }
     }
-  }
+  },
+  "etags": {}
 }

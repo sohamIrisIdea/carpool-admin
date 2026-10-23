@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   X, Mail, Phone, Calendar, CheckCircle, XCircle, MessageSquare,
-  Loader2, Send, Trash2, MapPin, Eye,
+  Loader2, Send, Trash2, MapPin, Eye, Pencil,
 } from "lucide-react";
+import type { EditCommunityState } from "../pages/AddCommunityPage";
 
 const SITE_URL = import.meta.env.VITE_CONVEX_SITE_URL as string;
 
@@ -16,6 +18,10 @@ export interface CommunityRecord {
   address: string;
   city: string;
   country: string;
+  pincode: string | null;
+  landmark: string | null;
+  latitude: number | null;
+  longitude: number | null;
   verificationStatus: "pending" | "approved" | "rejected";
   submittedAt: number;
   documentMimeType: string | null;
@@ -72,11 +78,29 @@ export default function SocietyVerificationModal({
   const [messageSending, setMessageSending] = useState(false);
   const [messages, setMessages] = useState<AdminMessage[]>([]);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const navigate = useNavigate();
 
   const prefix = kind === "society" ? "society" : kind === "institute" ? "institute" : "organization";
   const idParam = kind === "society" ? "societyId" : kind === "institute" ? "instituteId" : "organizationId";
   const entityLabel = kind === "society" ? "Society" : kind === "institute" ? "Institute" : "Organization";
   const documentLabel = kind === "society" ? "Address Proof" : "Verification Document";
+
+  function handleEdit() {
+    const edit: EditCommunityState = {
+      kind,
+      id: record._id,
+      name: record.name,
+      address: record.address,
+      city: record.city,
+      country: record.country,
+      pincode: record.pincode,
+      landmark: record.landmark,
+      latitude: record.latitude,
+      longitude: record.longitude,
+      imageUrl: record.imageUrl,
+    };
+    navigate("/add-community", { state: { edit } });
+  }
 
   useEffect(() => {
     setDocLoading(true);
@@ -160,9 +184,17 @@ export default function SocietyVerificationModal({
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 bg-[#1B2B4A] rounded-t-2xl">
           <h2 className="text-white font-semibold text-base">{entityLabel} Verification Details</h2>
-          <button onClick={onClose} className="text-white/70 hover:text-white transition-colors">
-            <X size={20} />
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={handleEdit}
+              className="flex items-center gap-1.5 text-xs font-medium text-white/80 hover:text-white border border-white/30 hover:border-white/60 rounded-lg px-2.5 py-1.5 transition-colors"
+            >
+              <Pencil size={13} /> Edit
+            </button>
+            <button onClick={onClose} className="text-white/70 hover:text-white transition-colors">
+              <X size={20} />
+            </button>
+          </div>
         </div>
 
         {/* Scrollable body */}
@@ -339,28 +371,36 @@ export default function SocietyVerificationModal({
 
         {/* Footer */}
         <div className="flex items-center justify-end px-6 py-4 border-t border-gray-200 bg-white rounded-b-2xl gap-3">
-          <button
-            onClick={handleReject}
-            disabled={!!actionLoading}
-            className="flex items-center gap-2 text-sm font-medium text-red-600 border border-red-300 px-4 py-2 rounded-lg hover:bg-red-50 transition-colors disabled:opacity-50"
-          >
-            {actionLoading === "reject"
-              ? <Loader2 size={15} className="animate-spin" />
-              : <XCircle size={15} />
-            }
-            Reject
-          </button>
-          <button
-            onClick={handleApprove}
-            disabled={!!actionLoading}
-            className="flex items-center gap-2 text-sm font-medium text-white bg-green-600 px-4 py-2 rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50"
-          >
-            {actionLoading === "approve"
-              ? <Loader2 size={15} className="animate-spin" />
-              : <CheckCircle size={15} />
-            }
-            Accept
-          </button>
+          {status === "pending" ? (
+            <>
+              <button
+                onClick={handleReject}
+                disabled={!!actionLoading}
+                className="flex items-center gap-2 text-sm font-medium text-red-600 border border-red-300 px-4 py-2 rounded-lg hover:bg-red-50 transition-colors disabled:opacity-50"
+              >
+                {actionLoading === "reject"
+                  ? <Loader2 size={15} className="animate-spin" />
+                  : <XCircle size={15} />
+                }
+                Reject
+              </button>
+              <button
+                onClick={handleApprove}
+                disabled={!!actionLoading}
+                className="flex items-center gap-2 text-sm font-medium text-white bg-green-600 px-4 py-2 rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50"
+              >
+                {actionLoading === "approve"
+                  ? <Loader2 size={15} className="animate-spin" />
+                  : <CheckCircle size={15} />
+                }
+                Accept
+              </button>
+            </>
+          ) : (
+            <p className="text-sm text-gray-400">
+              Already {status} — no action needed.
+            </p>
+          )}
         </div>
       </div>
     </div>
