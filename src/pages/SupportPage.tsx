@@ -16,6 +16,7 @@ interface TicketRow {
   resolvedAt: number | null;
   satisfactionRating: number | null;
   escalated: boolean;
+  needsReply: boolean;
 }
 
 interface TicketMessage {
@@ -222,6 +223,7 @@ export default function SupportPage() {
                 >
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1.5">
+                      {t.needsReply && <span className="w-2 h-2 rounded-full bg-red-500 flex-shrink-0" />}
                       <TicketRefBadge ticketId={t._id} />
                       {t.escalated && (
                         <span className="text-[10px] font-semibold text-red-700 bg-red-100 rounded px-1.5 py-0.5">

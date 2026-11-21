@@ -11,7 +11,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   if (session) {
-    navigate("/identity-verification", { replace: true });
+    navigate("/users", { replace: true });
     return null;
   }
 
@@ -21,7 +21,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await login(email, password);
-      navigate("/identity-verification", { replace: true });
+      navigate("/users", { replace: true });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Login failed");
     } finally {

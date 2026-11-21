@@ -3,16 +3,15 @@ import { AuthProvider } from "./context/AuthContext";
 import LoginPage from "./pages/LoginPage";
 import AdminLayout from "./layouts/AdminLayout";
 import DashboardPage from "./pages/DashboardPage";
-import IdentityVerificationPage from "./pages/IdentityVerificationPage";
-import CommunityVerificationPage from "./pages/CommunityVerificationPage";
+import UsersAndVerificationPage from "./pages/UsersAndVerificationPage";
 import BroadcastPage from "./pages/BroadcastPage";
-import AddCommunityPage from "./pages/AddCommunityPage";
+import CommunitiesPage from "./pages/CommunitiesPage";
+import CommunityDetailsPage from "./pages/CommunityDetailsPage";
 import PaymentsPage from "./pages/PaymentsPage";
 import RidesPage from "./pages/RidesPage";
-import SupportPage from "./pages/SupportPage";
+import HelpAndChatPage from "./pages/HelpAndChatPage";
 import ReferralsPage from "./pages/ReferralsPage";
 import AppUpdatePage from "./pages/AppUpdatePage";
-import DirectPayReviewsPage from "./pages/DirectPayReviewsPage";
 import RequireAuth from "./components/RequireAuth";
 
 export default function App() {
@@ -29,20 +28,23 @@ export default function App() {
               </RequireAuth>
             }
           >
-            <Route index element={<Navigate to="/identity-verification" replace />} />
+            <Route index element={<Navigate to="/users" replace />} />
             <Route path="dashboard" element={<DashboardPage />} />
-            <Route path="identity-verification" element={<IdentityVerificationPage />} />
-            <Route path="community-verification" element={<CommunityVerificationPage />} />
-            <Route path="add-community" element={<AddCommunityPage />} />
+            <Route path="users" element={<UsersAndVerificationPage />} />
+            <Route path="identity-verification" element={<Navigate to="/users" replace />} />
+            <Route path="communities" element={<CommunitiesPage />} />
+            <Route path="community-verification" element={<Navigate to="/communities" replace />} />
+            <Route path="add-community" element={<Navigate to="/communities" replace />} />
+            <Route path="community-details" element={<CommunityDetailsPage />} />
             <Route path="broadcast" element={<BroadcastPage />} />
             <Route path="payments" element={<PaymentsPage />} />
-            <Route path="direct-pay-reviews" element={<DirectPayReviewsPage />} />
             <Route path="rides" element={<RidesPage />} />
             <Route path="referrals" element={<ReferralsPage />} />
             <Route path="app-update" element={<AppUpdatePage />} />
-            <Route path="support" element={<SupportPage />} />
+            <Route path="support" element={<HelpAndChatPage />} />
+            <Route path="bot-chat" element={<Navigate to="/support" replace />} />
           </Route>
-          <Route path="*" element={<Navigate to="/identity-verification" replace />} />
+          <Route path="*" element={<Navigate to="/users" replace />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>

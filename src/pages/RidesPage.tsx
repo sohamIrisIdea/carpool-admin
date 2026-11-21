@@ -12,6 +12,7 @@ interface RideRow {
   departureTime: number;
   status: string;
   driverEndedAt: number | null;
+  completedAt: number | null;
 }
 
 interface RequestRow {
@@ -128,6 +129,7 @@ export default function RidesPage() {
               <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Driver</th>
               <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Route</th>
               <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Departure</th>
+              <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Ended</th>
               <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Status</th>
               <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3" />
             </tr>
@@ -135,13 +137,13 @@ export default function RidesPage() {
           <tbody className="divide-y divide-gray-100">
             {loading ? (
               <tr>
-                <td colSpan={6} className="py-16 text-center">
+                <td colSpan={7} className="py-16 text-center">
                   <Loader2 size={28} className="text-gray-400 animate-spin mx-auto" />
                 </td>
               </tr>
             ) : rides.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-16 text-center text-gray-400 text-sm">No rides found.</td>
+                <td colSpan={7} className="py-16 text-center text-gray-400 text-sm">No rides found.</td>
               </tr>
             ) : (
               rides.map((r) => (
@@ -154,13 +156,16 @@ export default function RidesPage() {
                   <td className="px-4 py-3 font-medium text-gray-900">{r.driverName}</td>
                   <td className="px-4 py-3 text-gray-600">{r.originName} &rarr; {r.destinationName}</td>
                   <td className="px-4 py-3 text-gray-600">{formatDateTime(r.departureTime)}</td>
+                  <td className="px-4 py-3 text-gray-600">
+                    {r.completedAt ? formatDateTime(r.completedAt) : "—"}
+                  </td>
                   <td className="px-4 py-3">
                     <span className={`inline-block text-xs font-medium px-2.5 py-1 rounded-full ${STATUS_BADGE[r.status] ?? "bg-gray-100 text-gray-600"}`}>
                       {r.status.charAt(0).toUpperCase() + r.status.slice(1)}
                     </span>
                     {r.status === "active" && r.driverEndedAt && (
                       <span className="ml-1.5 inline-block text-xs font-medium px-2.5 py-1 rounded-full bg-amber-100 text-amber-700">
-                        Ended by driver
+                        Driver ended {formatDateTime(r.driverEndedAt)}
                       </span>
                     )}
                   </td>
@@ -277,7 +282,8 @@ function RideDetail({ ride, onBack }: { ride: RideRow; onBack: () => void }) {
           <IdBadge id={ride._id} />
         </div>
         <p className="text-gray-500 text-sm mt-0.5">
-          Driver: {ride.driverName} · {new Date(ride.departureTime).toLocaleString("en-IN")}
+          Driver: {ride.driverName} · Departed {new Date(ride.departureTime).toLocaleString("en-IN")}
+          {ride.completedAt && <> · Ended {new Date(ride.completedAt).toLocaleString("en-IN")}</>}
         </p>
         {!forceCompleted && ride.status === "active" && (
           <div className="mt-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5 flex items-center justify-between gap-3">
@@ -318,6 +324,7 @@ function RideDetail({ ride, onBack }: { ride: RideRow; onBack: () => void }) {
               <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Picked up</th>
               <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Status</th>
               <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Ended by</th>
+              <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Ended at</th>
               <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Driver paid</th>
               <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Action</th>
             </tr>
@@ -325,13 +332,13 @@ function RideDetail({ ride, onBack }: { ride: RideRow; onBack: () => void }) {
           <tbody className="divide-y divide-gray-100">
             {loading ? (
               <tr>
-                <td colSpan={7} className="py-16 text-center">
+                <td colSpan={8} className="py-16 text-center">
                   <Loader2 size={28} className="text-gray-400 animate-spin mx-auto" />
                 </td>
               </tr>
             ) : requests.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-16 text-center text-gray-400 text-sm">No confirmed passengers.</td>
+                <td colSpan={8} className="py-16 text-center text-gray-400 text-sm">No confirmed passengers.</td>
               </tr>
             ) : (
               requests.map((r) => (
@@ -349,6 +356,9 @@ function RideDetail({ ride, onBack }: { ride: RideRow; onBack: () => void }) {
                     </span>
                   </td>
                   <td className="px-4 py-3 text-gray-600 capitalize">{r.endedBy ?? "—"}</td>
+                  <td className="px-4 py-3 text-gray-600">
+                    {r.requestEndedAt ? formatDateTime(r.requestEndedAt) : "—"}
+                  </td>
                   <td className="px-4 py-3">
                     {r.status !== "completed" ? (
                       <span className="text-gray-400">—</span>

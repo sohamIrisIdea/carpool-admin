@@ -23,6 +23,7 @@ export interface CommunityRecord {
   latitude: number | null;
   longitude: number | null;
   verificationStatus: "pending" | "approved" | "rejected";
+  hiddenFromCreator?: boolean;
   submittedAt: number;
   documentMimeType: string | null;
   documentType: string | null;
@@ -46,6 +47,7 @@ interface Props {
   onClose: () => void;
   onApprove: (id: string) => Promise<void>;
   onReject: (id: string) => Promise<void>;
+  onDismiss: (id: string) => Promise<void>;
 }
 
 const STATUS_BADGE: Record<string, string> = {
@@ -68,11 +70,11 @@ function formatShort(ts: number) {
 }
 
 export default function SocietyVerificationModal({
-  kind, record, sessionToken, onClose, onApprove, onReject,
+  kind, record, sessionToken, onClose, onApprove, onReject, onDismiss,
 }: Props) {
   const [docUrl, setDocUrl] = useState<string | null>(null);
   const [docLoading, setDocLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState<"approve" | "reject" | null>(null);
+  const [actionLoading, setActionLoading] = useState<"approve" | "reject" | "dismiss" | null>(null);
   const [showMessageCompose, setShowMessageCompose] = useState(false);
   const [messageText, setMessageText] = useState("");
   const [messageSending, setMessageSending] = useState(false);
@@ -99,7 +101,7 @@ export default function SocietyVerificationModal({
       longitude: record.longitude,
       imageUrl: record.imageUrl,
     };
-    navigate("/add-community", { state: { edit } });
+    navigate("/communities", { state: { edit } });
   }
 
   useEffect(() => {
@@ -140,6 +142,12 @@ export default function SocietyVerificationModal({
   async function handleReject() {
     setActionLoading("reject");
     try { await onReject(record._id); onClose(); }
+    finally { setActionLoading(null); }
+  }
+
+  async function handleDismiss() {
+    setActionLoading("dismiss");
+    try { await onDismiss(record._id); onClose(); }
     finally { setActionLoading(null); }
   }
 
@@ -396,6 +404,22 @@ export default function SocietyVerificationModal({
                 Accept
               </button>
             </>
+          ) : status === "rejected" ? (
+            record.hiddenFromCreator ? (
+              <p className="text-sm text-gray-400">Hidden from the user's app.</p>
+            ) : (
+              <button
+                onClick={handleDismiss}
+                disabled={!!actionLoading}
+                className="flex items-center gap-2 text-sm font-medium text-red-600 border border-red-300 px-4 py-2 rounded-lg hover:bg-red-50 transition-colors disabled:opacity-50"
+              >
+                {actionLoading === "dismiss"
+                  ? <Loader2 size={15} className="animate-spin" />
+                  : <Trash2 size={15} />
+                }
+                Delete Request
+              </button>
+            )
           ) : (
             <p className="text-sm text-gray-400">
               Already {status} — no action needed.

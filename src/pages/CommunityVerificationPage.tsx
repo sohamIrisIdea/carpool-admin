@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { MessageSquare, XCircle, CheckCircle, Loader2, Pencil } from "lucide-react";
+import { MessageSquare, XCircle, CheckCircle, Loader2, Pencil, Trash2 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import SocietyVerificationModal, { CommunityKind, CommunityRecord } from "../components/SocietyVerificationModal";
 import type { EditCommunityState } from "./AddCommunityPage";
@@ -100,7 +100,7 @@ export default function CommunityVerificationPage() {
       longitude: record.longitude,
       imageUrl: record.imageUrl,
     };
-    navigate("/add-community", { state: { edit } });
+    navigate("/communities", { state: { edit } });
   }
 
   async function handleApprove(id: string) {
@@ -121,6 +121,20 @@ export default function CommunityVerificationPage() {
     setActionLoading(id);
     try {
       await fetch(`${SITE_URL}/admin/${prefix}-reject`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionToken: session?.token, [idParam]: id }),
+      });
+      await fetchRecords();
+    } finally {
+      setActionLoading(null);
+    }
+  }
+
+  async function handleDismiss(id: string) {
+    setActionLoading(id);
+    try {
+      await fetch(`${SITE_URL}/admin/${prefix}-dismiss`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionToken: session?.token, [idParam]: id }),
@@ -309,6 +323,11 @@ export default function CommunityVerificationPage() {
                         <span className={`inline-block text-xs font-medium px-2.5 py-1 rounded-full ${STATUS_BADGE[record.verificationStatus]}`}>
                           {record.verificationStatus.charAt(0).toUpperCase() + record.verificationStatus.slice(1)}
                         </span>
+                        {record.hiddenFromCreator && (
+                          <span className="ml-1.5 inline-block text-xs font-medium px-2.5 py-1 rounded-full bg-gray-100 text-gray-500">
+                            Hidden
+                          </span>
+                        )}
                       </td>
 
                       {/* Actions */}
@@ -351,6 +370,19 @@ export default function CommunityVerificationPage() {
                           </button>
                           </>
                           )}
+                          {record.verificationStatus === "rejected" && !record.hiddenFromCreator && (
+                          <button
+                            title="Delete Request (hides it from the user's app)"
+                            disabled={actionLoading === record._id}
+                            onClick={() => handleDismiss(record._id)}
+                            className="p-1.5 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors disabled:opacity-40"
+                          >
+                            {actionLoading === record._id
+                              ? <Loader2 size={16} className="animate-spin" />
+                              : <Trash2 size={16} />
+                            }
+                          </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -371,6 +403,7 @@ export default function CommunityVerificationPage() {
           onClose={() => setSelectedRecord(null)}
           onApprove={handleApprove}
           onReject={handleReject}
+          onDismiss={handleDismiss}
         />
       )}
     </div>
