@@ -7,7 +7,7 @@ type TopTab = "support" | "chat";
 
 const TOP_TABS: { key: TopTab; label: string; icon: typeof LifeBuoy }[] = [
   { key: "support", label: "Help & Support", icon: LifeBuoy },
-  { key: "chat", label: "CommuRide Bot", icon: Bot },
+  { key: "chat", label: "CommuneRide Bot", icon: Bot },
 ];
 
 export default function HelpAndChatPage() {

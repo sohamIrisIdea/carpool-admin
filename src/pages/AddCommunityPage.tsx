@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Building2, PlusCircle, Loader2, Inbox, Check, X, Search, MapPin, Camera, Save, ArrowLeft, Pencil, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
+import { Building2, PlusCircle, Loader2, Inbox, Check, X, Search, MapPin, Camera, Save, ArrowLeft, Pencil, Trash2, ChevronLeft, ChevronRight, Download, Upload } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 const SITE_URL = import.meta.env.VITE_CONVEX_SITE_URL as string;
@@ -69,6 +69,54 @@ export interface CommunityListItem {
 
 function formatDate(ts: number) {
   return new Date(ts).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+// image_name matches a pending upload already sitting in Community Folder by
+// its filename (case-insensitive) — the photo must be bulk-uploaded there
+// first. It's optional, so CSVs without images continue to import as before.
+const CSV_HEADERS = ["name", "address", "city", "country", "pincode", "landmark", "latitude", "longitude", "image_name"] as const;
+
+function csvCell(value: string | number | null | undefined): string {
+  const s = value === null || value === undefined ? "" : String(value);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+// Minimal RFC4180 CSV parser — quoted fields, escaped quotes ("") and
+// CRLF/LF line endings, so values exported here (or edited in Excel/Sheets)
+// round-trip cleanly back through import.
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; } else inQuotes = false;
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      row.push(field);
+      field = "";
+    } else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      row.push(field);
+      field = "";
+      rows.push(row);
+      row = [];
+    } else {
+      field += ch;
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows.filter((r) => r.some((cell) => cell.trim() !== ""));
 }
 
 // Passed via router state from CommunityVerificationPage's Edit action.
@@ -147,6 +195,10 @@ function AddCommunityPageInner() {
   const [result, setResult] = useState<{ ok: boolean; msg: string } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deletingEdit, setDeletingEdit] = useState(false);
+
+  const importInputRef = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null);
 
   const [pendingRequests, setPendingRequests] = useState<FounderPendingRequest[]>([]);
   const [loadingRequests, setLoadingRequests] = useState(false);
@@ -501,6 +553,201 @@ function AddCommunityPageInner() {
     }
   }
 
+  // Exports exactly what's currently filtered/searched on screen, for the
+  // active type tab — matches CSV_HEADERS so a re-import round-trips.
+  function handleExport() {
+    const rows = filteredCommunities.map((c) => [
+      c.name,
+      c.address,
+      c.city,
+      c.country,
+      c.pincode ?? "",
+      c.landmark ?? "",
+      c.latitude ?? "",
+      c.longitude ?? "",
+      "",
+    ]);
+    const csv = [CSV_HEADERS as unknown as string[], ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${pageTab}s-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // Looks up lat/long for an address via the same Google Places flow the
+  // manual Add form uses (admin-session-authed proxy endpoints) — returns
+  // null on any miss so a row never fails the import just for lacking
+  // coordinates.
+  async function geocodeAddress(token: string, query: string): Promise<{ lat: number; lng: number } | null> {
+    try {
+      const acRes = await fetch(
+        `${SITE_URL}/admin/places-autocomplete?sessionToken=${encodeURIComponent(token)}&input=${encodeURIComponent(query)}`
+      );
+      const acData = await acRes.json();
+      const placeId = acData?.predictions?.[0]?.place_id;
+      if (!placeId) return null;
+      const detRes = await fetch(
+        `${SITE_URL}/admin/places-details?sessionToken=${encodeURIComponent(token)}&placeId=${encodeURIComponent(placeId)}`
+      );
+      const detData = await detRes.json();
+      const loc = detData?.result?.geometry?.location;
+      if (typeof loc?.lat !== "number" || typeof loc?.lng !== "number") return null;
+      return { lat: loc.lat, lng: loc.lng };
+    } catch {
+      return null;
+    }
+  }
+
+  // Bulk-creates communities of the active type tab from a CSV, one at a
+  // time against the same create-community endpoint the form above uses —
+  // so dedup, validation, and "pre-approved/open to join" behavior all match
+  // a manual Add exactly. The optional image_name column names a photo
+  // already bulk-uploaded to Community Folder (matched by filename) and
+  // assigns it after the community is created.
+  async function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !session?.token) return;
+    const importKind = pageTab as Kind;
+
+    const text = await file.text();
+    const allRows = parseCsv(text);
+    if (allRows.length === 0) {
+      setResult({ ok: false, msg: "That CSV looks empty." });
+      return;
+    }
+    const header = allRows[0].map((h) => h.trim().toLowerCase());
+    const dataRows = allRows.slice(1);
+    const colIndex = (name: string) => header.indexOf(name);
+    const idx = {
+      name: colIndex("name"),
+      address: colIndex("address"),
+      city: colIndex("city"),
+      country: colIndex("country"),
+      pincode: colIndex("pincode"),
+      landmark: colIndex("landmark"),
+      latitude: colIndex("latitude"),
+      longitude: colIndex("longitude"),
+      imageName:
+        colIndex("image_name") !== -1
+          ? colIndex("image_name")
+          : colIndex("image_path") !== -1
+            ? colIndex("image_path")
+            : colIndex("path"),
+    };
+    if (idx.name === -1 || idx.city === -1 || idx.country === -1) {
+      setResult({ ok: false, msg: "CSV must have at least name, city, and country columns." });
+      return;
+    }
+
+    setImporting(true);
+    setResult(null);
+    setImportProgress({ done: 0, total: dataRows.length });
+    let created = 0;
+    let skipped = 0;
+    let failed = 0;
+    let geocoded = 0;
+    const errors: string[] = [];
+
+    for (let i = 0; i < dataRows.length; i++) {
+      const r = dataRows[i];
+      const cell = (col: number) => (col !== -1 ? (r[col] ?? "").trim() : "");
+      const name = cell(idx.name);
+      const city = cell(idx.city);
+      const country = cell(idx.country);
+      const address = cell(idx.address);
+      const imageName = cell(idx.imageName);
+
+      if (!name || !city || !country || (importKind === "society" && !address)) {
+        failed++;
+        errors.push(`Row ${i + 2}: missing name/city/country${importKind === "society" ? "/address" : ""}`);
+        setImportProgress({ done: i + 1, total: dataRows.length });
+        continue;
+      }
+
+      const pincode = cell(idx.pincode);
+      const landmark = cell(idx.landmark);
+      const latRaw = cell(idx.latitude);
+      const lngRaw = cell(idx.longitude);
+      let latitude = latRaw ? Number(latRaw) : undefined;
+      let longitude = lngRaw ? Number(lngRaw) : undefined;
+
+      if (latitude === undefined || longitude === undefined) {
+        const geo = await geocodeAddress(session.token, [name, address, city, country].filter(Boolean).join(", "));
+        if (geo) {
+          latitude = geo.lat;
+          longitude = geo.lng;
+          geocoded++;
+        }
+      }
+
+      try {
+        const res = await fetch(`${SITE_URL}/admin/create-community`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sessionToken: session.token,
+            kind: importKind,
+            name,
+            address: address || undefined,
+            city,
+            country,
+            pincode: pincode || undefined,
+            landmark: landmark || undefined,
+            latitude,
+            longitude,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? "Failed to create");
+        if (data.status === "duplicate") {
+          skipped++;
+        } else {
+          created++;
+          if (imageName) {
+            const communityId = data.societyId ?? data.organizationId ?? data.instituteId;
+            if (!communityId) throw new Error("Community was created, but its ID was missing; image was not assigned.");
+            const assignRes = await fetch(`${SITE_URL}/admin/community-folder-assign-by-name`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                sessionToken: session.token,
+                fileName: imageName,
+                kind: importKind,
+                communityId,
+              }),
+            });
+            const assignData = await assignRes.json();
+            if (!assignRes.ok) throw new Error(`Community created, but image wasn't assigned: ${assignData.error ?? "assignment failed"}`);
+          }
+        }
+      } catch (err) {
+        failed++;
+        errors.push(`Row ${i + 2} (${name}): ${(err as Error).message}`);
+      }
+      setImportProgress({ done: i + 1, total: dataRows.length });
+    }
+
+    setImporting(false);
+    setImportProgress(null);
+    loadCommunities();
+
+    const label = KIND_LABEL[importKind].toLowerCase();
+    const summary =
+      `Imported ${created} ${label}${created === 1 ? "" : "s"}` +
+      (geocoded > 0 ? `, auto-geocoded ${geocoded}` : "") +
+      (skipped > 0 ? `, skipped ${skipped} duplicate${skipped === 1 ? "" : "s"}` : "") +
+      (failed > 0 ? `, ${failed} failed` : "") +
+      ".";
+    setResult({
+      ok: failed === 0,
+      msg: failed > 0 ? `${summary} ${errors.slice(0, 3).join(" ")}` : summary,
+    });
+  }
+
   return (
     <div className={`p-8 ${showForm ? "max-w-2xl" : "max-w-4xl"}`}>
       {showForm && (
@@ -818,6 +1065,24 @@ function AddCommunityPageInner() {
                 className="w-full rounded-lg border border-gray-300 pl-9 pr-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#F5C518]"
               />
             </div>
+            <button
+              onClick={handleExport}
+              disabled={filteredCommunities.length === 0}
+              title="Export the communities currently shown to a CSV file"
+              className="flex items-center gap-1.5 rounded-lg border border-gray-300 text-gray-600 px-3.5 py-2.5 text-sm font-semibold hover:border-gray-400 hover:text-gray-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex-shrink-0"
+            >
+              <Download size={16} /> Export
+            </button>
+            <input ref={importInputRef} type="file" accept=".csv,text/csv" onChange={handleImportFile} className="hidden" />
+            <button
+              onClick={() => importInputRef.current?.click()}
+              disabled={importing}
+              title="Bulk-create communities from a CSV file (no pictures — fill those in afterwards)"
+              className="flex items-center gap-1.5 rounded-lg border border-gray-300 text-gray-600 px-3.5 py-2.5 text-sm font-semibold hover:border-gray-400 hover:text-gray-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex-shrink-0"
+            >
+              {importing ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
+              {importing && importProgress ? `Importing ${importProgress.done}/${importProgress.total}…` : "Import"}
+            </button>
             <button
               onClick={() => handleStartCreate(pageTab)}
               className="flex items-center gap-1.5 rounded-lg bg-[#1B2B4A] text-white px-4 py-2.5 text-sm font-semibold hover:bg-[#243a63] transition-colors flex-shrink-0"

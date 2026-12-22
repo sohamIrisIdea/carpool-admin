@@ -1,6 +1,7 @@
 import { useState, FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import logo from "../assets/logo.png";
 
 export default function LoginPage() {
   const { login, session } = useAuth();
@@ -35,8 +36,8 @@ export default function LoginPage() {
         {/* Logo */}
         <div className="text-center mb-8">
           <div className="flex items-center justify-center gap-2 mb-2">
-            <span className="text-3xl">🚌</span>
-            <span className="text-2xl font-bold text-[#1B2B4A]">Ridepool</span>
+            <img src={logo} alt="" className="w-10 h-10 rounded-xl" />
+            <span className="text-2xl font-bold text-[#1B2B4A]">CommuneRide</span>
           </div>
           <p className="text-gray-500 text-sm">Admin Panel</p>
         </div>

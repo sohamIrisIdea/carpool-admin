@@ -42,10 +42,10 @@ interface ThreadDetailData {
   userCreatedAt: number;
   userSuspended: boolean;
   userSuspendedReason: string | null;
-  ridesAsDriverCount: number;
-  ridesAsDriverCapped: boolean;
-  ridesAsPassengerCount: number;
-  ridesAsPassengerCapped: boolean;
+  ridesAsCaptainCount: number;
+  ridesAsCaptainCapped: boolean;
+  ridesAsCrewCount: number;
+  ridesAsCrewCapped: boolean;
   createdAt: number;
   messages: ThreadMessage[];
 }
@@ -111,9 +111,9 @@ export default function CommuRideBotPage() {
   return (
     <div className="p-6 max-w-7xl mx-auto">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">CommuRide Bot</h1>
+        <h1 className="text-2xl font-bold text-gray-900">CommuneRide Bot</h1>
         <p className="text-gray-500 text-sm mt-0.5">
-          Messages users send to the CommuRide Bot from any community's member list — reply here as the bot.
+          Messages users send to the CommuneRide Bot from any community's member list — reply here as the bot.
         </p>
       </div>
 
@@ -352,9 +352,9 @@ function ThreadDetail({ userId, onBack }: { userId: string; onBack: () => void }
 
               <span className="inline-flex items-center gap-1.5 text-gray-500">
                 <Car size={14} />
-                {thread.ridesAsDriverCount}
-                {thread.ridesAsDriverCapped ? "+" : ""} as driver · {thread.ridesAsPassengerCount}
-                {thread.ridesAsPassengerCapped ? "+" : ""} as passenger
+                {thread.ridesAsCaptainCount}
+                {thread.ridesAsCaptainCapped ? "+" : ""} as captain · {thread.ridesAsCrewCount}
+                {thread.ridesAsCrewCapped ? "+" : ""} as crew
               </span>
             </div>
           </div>
@@ -380,7 +380,7 @@ function ThreadDetail({ userId, onBack }: { userId: string; onBack: () => void }
                       <div className="text-xs font-semibold text-gray-500 mb-0.5">{thread.userName}</div>
                     )}
                     {m.senderType === "bot" && (
-                      <div className="text-xs font-semibold text-white/70 mb-0.5">CommuRide Bot</div>
+                      <div className="text-xs font-semibold text-white/70 mb-0.5">CommuneRide Bot</div>
                     )}
                     {m.imageUrl && (
                       <img src={m.imageUrl} alt="" className="rounded-lg mb-1.5 max-w-full max-h-64 object-cover" />
@@ -442,7 +442,7 @@ function ThreadDetail({ userId, onBack }: { userId: string; onBack: () => void }
                       handleSend();
                     }
                   }}
-                  placeholder="Reply as CommuRide Bot…"
+                  placeholder="Reply as CommuneRide Bot…"
                   className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B2B4A]/20"
                 />
                 <button

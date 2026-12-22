@@ -13,6 +13,10 @@ interface ReferralData {
   rewardAmount: number;
   rideThreshold: number;
   inviteMessageTemplate: string;
+  societyInviteMessageTemplate: string;
+  organizationInviteMessageTemplate: string;
+  instituteInviteMessageTemplate: string;
+  groupInviteMessageTemplate: string;
   inviteSentReward: number;
   signupReward: number;
   maxPaidInvitesPerDay: number;
@@ -49,6 +53,10 @@ export default function ReferralsPage() {
         rewardAmount: body.settings.rewardAmount,
         rideThreshold: body.settings.rideThreshold,
         inviteMessageTemplate: body.settings.inviteMessageTemplate,
+        societyInviteMessageTemplate: body.settings.societyInviteMessageTemplate,
+        organizationInviteMessageTemplate: body.settings.organizationInviteMessageTemplate,
+        instituteInviteMessageTemplate: body.settings.instituteInviteMessageTemplate,
+        groupInviteMessageTemplate: body.settings.groupInviteMessageTemplate,
         inviteSentReward: body.settings.inviteSentReward,
         signupReward: body.settings.signupReward,
         maxPaidInvitesPerDay: body.settings.maxPaidInvitesPerDay,
@@ -165,13 +173,65 @@ export default function ReferralsPage() {
 
             <div>
               <label className="block text-sm text-gray-600 mb-1">
-                Invite message — use <code className="text-xs bg-gray-100 px-1 py-0.5 rounded">{"{code}"}</code>{" "}
+                Invite message (general referral) — use{" "}
+                <code className="text-xs bg-gray-100 px-1 py-0.5 rounded">{"{code}"}</code>{" "}
                 where the referral code should appear
               </label>
               <textarea
                 rows={3}
                 value={data.inviteMessageTemplate}
                 onChange={(e) => setData({ ...data, inviteMessageTemplate: e.target.value })}
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B2B4A]/20"
+              />
+            </div>
+
+            <div>
+              <h3 className="text-sm font-semibold text-gray-900">Community invite messages</h3>
+              <p className="text-gray-500 text-xs mt-0.5">
+                Used for both the email invite and the in-app share/SMS text when inviting someone
+                to a society, organization, institute, or group. Use{" "}
+                <code className="text-xs bg-gray-100 px-1 py-0.5 rounded">{"{name}"}</code> for the
+                community's name and <code className="text-xs bg-gray-100 px-1 py-0.5 rounded">{"{code}"}</code>{" "}
+                for the invite code.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-sm text-gray-600 mb-1">Society invite message</label>
+              <textarea
+                rows={6}
+                value={data.societyInviteMessageTemplate}
+                onChange={(e) => setData({ ...data, societyInviteMessageTemplate: e.target.value })}
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B2B4A]/20"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm text-gray-600 mb-1">Organization invite message</label>
+              <textarea
+                rows={6}
+                value={data.organizationInviteMessageTemplate}
+                onChange={(e) => setData({ ...data, organizationInviteMessageTemplate: e.target.value })}
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B2B4A]/20"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm text-gray-600 mb-1">Institute invite message</label>
+              <textarea
+                rows={6}
+                value={data.instituteInviteMessageTemplate}
+                onChange={(e) => setData({ ...data, instituteInviteMessageTemplate: e.target.value })}
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B2B4A]/20"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm text-gray-600 mb-1">Group invite message</label>
+              <textarea
+                rows={6}
+                value={data.groupInviteMessageTemplate}
+                onChange={(e) => setData({ ...data, groupInviteMessageTemplate: e.target.value })}
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B2B4A]/20"
               />
             </div>

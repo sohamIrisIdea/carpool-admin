@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
-import { LayoutDashboard, UserCog, Megaphone, Wallet, Car, LifeBuoy, Gift, RefreshCw, Building2 } from "lucide-react";
+import { LayoutDashboard, UserCog, Megaphone, Wallet, Car, LifeBuoy, Gift, RefreshCw, Building2, Sparkles, FolderKanban } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import logo from "../assets/logo.png";
 
 const SITE_URL = import.meta.env.VITE_CONVEX_SITE_URL as string;
 const POLL_INTERVAL_MS = 20000;
@@ -12,12 +13,14 @@ const navItems: { to: string; label: string; icon: typeof LayoutDashboard; pendi
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/users", label: "Users", icon: UserCog, pendingKey: "users" },
   { to: "/communities", label: "Communities", icon: Building2, pendingKey: "communities" },
+  { to: "/community-folder", label: "Community Folder", icon: FolderKanban },
   { to: "/payments", label: "Payments", icon: Wallet },
   { to: "/rides", label: "Rides", icon: Car },
   { to: "/referrals", label: "Referrals", icon: Gift },
   { to: "/support", label: "Help & Support", icon: LifeBuoy, pendingKey: "support" },
   { to: "/broadcast", label: "Broadcast", icon: Megaphone },
   { to: "/app-update", label: "App Update", icon: RefreshCw },
+  { to: "/splash-screen", label: "Splash Screen", icon: Sparkles },
 ];
 
 export default function Sidebar() {
@@ -62,8 +65,8 @@ export default function Sidebar() {
       {/* Logo */}
       <div className="px-5 py-5 border-b border-white/10">
         <div className="flex items-center gap-2">
-          <span className="text-2xl">🚌</span>
-          <span className="text-white text-lg font-bold tracking-tight">Ridepool</span>
+          <img src={logo} alt="" className="w-8 h-8 rounded-lg" />
+          <span className="text-white text-lg font-bold tracking-tight">CommuneRide</span>
         </div>
       </div>
 

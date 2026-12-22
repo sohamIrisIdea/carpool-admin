@@ -1,6 +1,7 @@
 import { LogOut } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate } from "react-router-dom";
+import logo from "../assets/logo.png";
 
 export default function Header() {
   const { session, logout } = useAuth();
@@ -22,8 +23,8 @@ export default function Header() {
     <header className="h-14 bg-white border-b border-gray-200 flex items-center justify-between px-6 flex-shrink-0">
       {/* Left: page branding (kept empty — page title is in content area) */}
       <div className="flex items-center gap-2">
-        <span className="text-lg">🚌</span>
-        <span className="text-base font-bold text-[#1B2B4A]">Ridepool</span>
+        <img src={logo} alt="" className="w-6 h-6 rounded-md" />
+        <span className="text-base font-bold text-[#1B2B4A]">CommuneRide</span>
       </div>
 
       {/* Right: admin info */}
